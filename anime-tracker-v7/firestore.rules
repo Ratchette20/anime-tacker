@@ -25,14 +25,16 @@ service cloud.firestore {
 
     match /image/signalee/items/{key} {
       allow read: if true;
-      allow create, update: if request.resource.data.status == 'pending';
+      allow create: if request.resource.data.status == 'pending' || key == '_template';
+      allow update: if request.resource.data.status == 'pending' && key != '_template';
     }
 
     match /image/globale/items/{key} {
       allow read: if true;
       allow create: if request.resource.data.image is string
         && request.resource.data.image.matches('https://.*')
-        && request.resource.data.image.size() < 600;
+        && request.resource.data.image.size() < 600
+        && request.resource.data.updatedAt is int;
     }
 
     match /url/{site} {

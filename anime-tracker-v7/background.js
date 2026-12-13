@@ -13,7 +13,7 @@ const IMG_REPORT = 'image/signalee/items';
 const URL_COL    = 'url';
 const OLD_COL    = 'users_anime';
 
-const SCHEMA_VERSION  = 2;
+const SCHEMA_VERSION  = 3;
 const SYNC_EVERY_MS   = 30 * 60 * 1000;
 const IMG_CACHE_MS    = 10 * 60 * 1000;
 const IMG_REQUEST_MS  = 24 * 60 * 60 * 1000;
@@ -120,6 +120,18 @@ function parseLegacy(key, it) {
   return { baseTitle: key.trim(), season: 1, isFilm: false, filmTitle: null };
 }
 
+function normEpisodes(eps, site) {
+  const out = {};
+  for (const [k, d] of Object.entries(eps || {})) {
+    const s = d.site || site || Helpers.siteKey(Helpers.urlHost(d.url)) || 'unknown';
+    const key = k.includes('__') ? k : `${s}__${k}`;
+    const e = { ...d, site: key.split('__')[0] };
+    const x = out[key];
+    if (!x || (e.episode || 0) > (x.episode || 0) || ((e.episode || 0) === (x.episode || 0) && (e.lastSeen || 0) > (x.lastSeen || 0))) out[key] = e;
+  }
+  return out;
+}
+
 function migrateLocal(items) {
   const out = {};
   for (const [k, it] of Object.entries(items || {})) {
@@ -129,7 +141,7 @@ function migrateLocal(items) {
       : parseLegacy(k, it);
     const key = animeKey(meta);
     if (!key) continue;
-    out[key] = mergeRecords(out[key], { ...it, ...meta, title: meta.baseTitle, key, episodes: it.episodes || {}, image: it.image || '' });
+    out[key] = mergeRecords(out[key], { ...it, ...meta, title: meta.baseTitle, key, episodes: normEpisodes(it.episodes, it.sourceSite), image: it.image || '' });
   }
   return out;
 }
@@ -147,7 +159,7 @@ function docToRecord(doc) {
     const lang = m[1];
     episodes[lang] = { episode: int(k), season: int(`ep_${lang}_season`, 1), url: str(`ep_${lang}_url`), lastSeen: int(`ep_${lang}_lastSeen`), isFilm };
   }
-  const isNew = int('schemaVersion') === SCHEMA_VERSION;
+  const isNew = int('schemaVersion') >= 2;
   let baseTitle = str('title'), filmTitle = str('filmTitle') || null, season = null;
   if (isFilm) {
     if (!isNew) { const p = baseTitle.split(' — '); baseTitle = p[0]; filmTitle = filmTitle || p[1] || 'Film'; }
@@ -156,9 +168,9 @@ function docToRecord(doc) {
   }
   const meta = { baseTitle: baseTitle.trim(), season, isFilm, filmTitle };
   return {
-    ...meta, key: animeKey(meta), title: meta.baseTitle, docId, legacy: !isNew,
+    ...meta, key: animeKey(meta), title: meta.baseTitle, docId, legacy: int('schemaVersion') < SCHEMA_VERSION,
     image: str('image'), sourceSite: str('sourceSite'), lastSeen: int('lastSeen'),
-    totalEpisodes: f.totalEpisodes ? (int('totalEpisodes') || null) : null, episodes
+    totalEpisodes: f.totalEpisodes ? (int('totalEpisodes') || null) : null, episodes: normEpisodes(episodes, str('sourceSite'))
   };
 }
 
@@ -310,6 +322,7 @@ async function ensureProfile(user) {
       profile.displayName = displayName;
     } else return null;
     await chrome.storage.local.set({ [`profile_${user.uid}`]: profile });
+    ensureUserTemplates(user.uid).catch(() => {});
     return profile;
   } catch (e) { return null; }
 }
@@ -433,6 +446,62 @@ async function getDbImage(title, season = 1, force = false) {
   } catch (e) { return null; }
 }
 
+async function applyImageUpdates(updates) {
+  const keys = Object.keys(updates);
+  if (!keys.length) return;
+  const cache = {};
+  for (const k of keys) cache[`_imgcache_${k}`] = { image: updates[k], ts: Date.now() };
+  await chrome.storage.local.set(cache);
+  const { currentUser: u } = await getLocal('currentUser');
+  if (!u?.uid) return;
+  const itemsKey = `items_${u.uid}`;
+  await locked(async () => {
+    const items = (await getLocal([itemsKey]))[itemsKey];
+    if (!items) return;
+    let dirty = false;
+    for (const r of Object.values(items)) {
+      const img = updates[imageKeyOf(r)];
+      if (img && r.image !== img) { r.image = img; dirty = true; }
+    }
+    if (dirty) await chrome.storage.local.set({ [itemsKey]: items });
+  });
+}
+
+let polling = false;
+
+async function pollImages() {
+  if (polling) return { skipped: true };
+  polling = true;
+  try {
+    const { imgWatermark } = await getLocal('imgWatermark');
+    if (!imgWatermark) { await chrome.storage.local.set({ imgWatermark: Date.now() }); return { changed: 0 }; }
+    let mark = imgWatermark;
+    const updates = {};
+    for (let page = 0; page < 5; page++) {
+      const res = await pubFetch(`${FS}/image/globale:runQuery`, { structuredQuery: {
+        from: [{ collectionId: 'items' }],
+        where: { fieldFilter: { field: { fieldPath: 'updatedAt' }, op: 'GREATER_THAN', value: { integerValue: String(mark) } } },
+        orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'ASCENDING' }],
+        limit: 200
+      } }, 'POST');
+      if (!res.ok) break;
+      const rows = (await res.json()).filter(r => r.document);
+      for (const r of rows) {
+        const f = r.document.fields || {};
+        const img = f.image?.stringValue;
+        const ts = parseInt(f.updatedAt?.integerValue || 0, 10) || 0;
+        if (img) updates[r.document.name.split('/').pop()] = img;
+        if (ts > mark) mark = ts;
+      }
+      if (rows.length < 200) break;
+    }
+    await applyImageUpdates(updates);
+    if (mark !== imgWatermark) await chrome.storage.local.set({ imgWatermark: mark });
+    return { changed: Object.keys(updates).length };
+  } catch (e) { return { changed: 0 }; }
+  finally { polling = false; }
+}
+
 async function batchGetImages(keys) {
   const out = {};
   for (let i = 0; i < keys.length; i += 100) {
@@ -502,7 +571,7 @@ async function autoUploadAnimeSamaImage(title, season, image) {
   await chrome.storage.local.set({ [tk]: Date.now() });
   try {
     await pubFetch(`${FS}/${IMG_GLOBAL}/${key}?currentDocument.exists=false`, { fields: {
-      title: S(title), season: I(season), image: S(image), autoSource: S('anime-sama'), uploadedAt: I(Date.now())
+      title: S(title), season: I(season), image: S(image), autoSource: S('anime-sama'), uploadedAt: I(Date.now()), updatedAt: I(Date.now())
     } });
     chrome.storage.local.remove([`_imgcache_${key}`]);
   } catch (e) {}
@@ -565,33 +634,35 @@ async function pushRecord(uid, rec) {
   return merged;
 }
 
-function pickResume(prev, lang) {
+function pickResume(prev, epKey, site) {
   const eps = prev?.episodes || {};
-  let useLang = lang, d = eps[lang];
+  let key = epKey, d = eps[epKey];
   if (!d) {
-    const entries = Object.entries(eps);
+    const entries = Object.entries(eps).filter(([k]) => k.startsWith(`${site}__`));
     if (!entries.length) return null;
-    [useLang, d] = entries.reduce((a, b) => (a[1].lastSeen || 0) >= (b[1].lastSeen || 0) ? a : b);
+    [key, d] = entries.reduce((a, b) => (a[1].lastSeen || 0) >= (b[1].lastSeen || 0) ? a : b);
   }
-  return { lang: useLang, episode: d.episode || 0, season: d.season || 1, url: d.url || '', lastSeen: d.lastSeen || 0 };
+  return { lang: key.split('__')[1], episode: d.episode || 0, season: d.season || 1, url: d.url || '', lastSeen: d.lastSeen || 0 };
 }
 
 function applyView(prev, data, meta, key) {
+  const host  = Helpers.urlHost(data.url);
+  const site  = data.sourceSite || Helpers.siteKey(host) || 'unknown';
   const lang  = data.lang || 'default';
-  const resume = pickResume(prev, lang);
+  const epKey = `${site}__${lang}`;
+  const resume = pickResume(prev, epKey, site);
   const eps   = { ...(prev?.episodes || {}) };
-  const prevD = eps[lang];
+  const prevD = eps[epKey];
   const newEp = data.episode != null ? Number(data.episode) : null;
   const now   = Date.now();
   let status;
   if (!prevD || (newEp !== null && newEp > (prevD.episode || 0))) {
-    eps[lang] = { season: meta.season ?? 1, episode: newEp ?? (prevD?.episode ?? 0), isFilm: meta.isFilm, filmTitle: meta.filmTitle, lastSeen: now, url: data.url };
+    eps[epKey] = { site, lang, season: meta.season ?? 1, episode: newEp ?? (prevD?.episode ?? 0), isFilm: meta.isFilm, filmTitle: meta.filmTitle, lastSeen: now, url: data.url };
     status = 'saved';
   } else {
-    eps[lang] = { ...prevD, lastSeen: now, url: newEp === prevD.episode ? data.url : prevD.url };
+    eps[epKey] = { ...prevD, site, lang, lastSeen: now, url: newEp === prevD.episode ? data.url : prevD.url };
     status = 'updated';
   }
-  const host = Helpers.urlHost(data.url);
   for (const [l, d] of Object.entries(eps)) {
     const url = Helpers.rebaseUrl(d.url, host);
     if (url !== d.url) eps[l] = { ...d, url };
@@ -675,10 +746,12 @@ async function syncUser(uid) {
     }
     const exact = {}, all = {}, legacyIds = {};
     for (const doc of oldDocs) {
+      if (doc.name.split('/').pop().startsWith('_')) continue;
       const rr = docToRecord(doc);
       if (rr.baseTitle && rr.key) all[rr.key] = mergeRecords(all[rr.key], rr, { imageFrom: 'b' });
     }
     for (const doc of docs) {
+      if (doc.name.split('/').pop().startsWith('_')) continue;
       const rr = docToRecord(doc);
       if (!rr.baseTitle || !rr.key) continue;
       all[rr.key] = mergeRecords(all[rr.key], rr, { imageFrom: 'b' });
@@ -731,18 +804,67 @@ async function syncCurrent() {
   return { success: true };
 }
 
+const TEMPLATE_RECORD = {
+  key: '_template', baseTitle: 'Titre exemple', season: 1, isFilm: false, image: 'https://exemple.com/couverture.jpg',
+  sourceSite: 'anime-sama', lastSeen: 0, totalEpisodes: 12,
+  episodes: {
+    'anime-sama__vostfr': { site: 'anime-sama', lang: 'vostfr', episode: 3, season: 1, url: 'https://anime-sama.to/catalogue/exemple/saison1/vostfr/', lastSeen: 0 },
+    'franime__vf': { site: 'franime', lang: 'vf', episode: 1, season: 1, url: 'https://franime.fr/anime/exemple', lastSeen: 0 }
+  }
+};
+
+const createOnly = (path, fields, uid) => {
+  const url = `${path}?currentDocument.exists=false`;
+  const p = uid ? authFetch(uid, url, { method: 'PATCH', body: { fields } }) : pubFetch(url, { fields });
+  return p.then(r => r.ok || r.status === 409).catch(() => false);
+};
+
+async function ensureTemplates() {
+  const { templatesOk } = await getLocal('templatesOk');
+  if (templatesOk) return;
+  const results = await Promise.all([
+    createOnly(`${FS}/${IMG_GLOBAL}/_template`, {
+      title: S('Titre exemple'), season: I(1), image: S('https://exemple.com/couverture.jpg'), autoSource: S('template'), updatedAt: I(0)
+    }),
+    createOnly(`${FS}/${IMG_REPORT}/_template`, {
+      title: S('Titre exemple'), season: I(1), currentImage: S(''), reason: S('wrong'), status: S('template'),
+      requestCount: I(0), requestedAt: I(0), lastRequestAt: I(0)
+    })
+  ]);
+  if (results.every(Boolean)) await chrome.storage.local.set({ templatesOk: true });
+}
+
+async function ensureUserTemplates(uid) {
+  const flag = `userTpl_${uid}`;
+  if ((await getLocal(flag))[flag]) return;
+  const base = `${FS}/${USER_COL}/${uid}`;
+  const results = await Promise.all([
+    createOnly(`${base}/animes/_template`, recordToFields(TEMPLATE_RECORD), uid),
+    createOnly(`${base}/signalements/_template`, {
+      type: S('image'), title: S('Titre exemple'), season: I(1), details: S(''), imageKey: S('titre_exemple'),
+      currentImage: S(''), status: S('template'), createdAt: I(0)
+    }, uid)
+  ]);
+  if (results.every(Boolean)) await chrome.storage.local.set({ [flag]: true });
+}
+
 async function refreshAll() {
+  ensureTemplates().catch(() => {});
   await refreshRedirect(await fetchUrlSite() || await loadDomains());
   await syncCurrent().catch(() => {});
 }
 
 function ensureAlarm() {
   chrome.alarms.get('periodic', a => { if (!a) chrome.alarms.create('periodic', { periodInMinutes: 30 }); });
+  chrome.alarms.get('images', a => { if (!a) chrome.alarms.create('images', { periodInMinutes: 1 }); });
 }
 
 chrome.runtime.onInstalled.addListener(() => { ensureAlarm(); refreshAll(); });
 chrome.runtime.onStartup.addListener(() => { ensureAlarm(); refreshAll(); });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'periodic') refreshAll(); });
+chrome.alarms.onAlarm.addListener(a => {
+  if (a.name === 'periodic') refreshAll();
+  else if (a.name === 'images') pollImages();
+});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.urlRedirectEnabled) loadDomains().then(refreshRedirect);
 });
@@ -777,6 +899,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'report-image':     return reply(reportImageDb(msg.title, msg.season || 1, msg.currentImage));
     case 'report-issue':     return reply(reportIssue(msg.title, msg.season || 1, msg.details));
     case 'focus-or-open':    return reply(focusOrOpen(msg.url));
+    case 'poll-images':      return reply(pollImages());
     case 'firebase-login':
       return reply((async () => {
         const result = await firebaseLogin(msg.email, msg.password);

@@ -51,7 +51,7 @@ const PopupUI = (() => {
     const b = baseTitleOf(it) || '(sans titre)';
     if (it.isFilm) return `${b}, ${it.filmTitle || 'Film'}`;
     const s = seasonOf(it);
-    return s > 1 ? `${b}, saison ${s}` : b;
+    return `${b}, saison ${s}`;
   };
   const latestEpisode = it => {
     const langs = Object.keys(it.episodes || {});
@@ -96,8 +96,16 @@ const PopupUI = (() => {
     if (remotes.length) renderAccounts($('loginAccountsList'), remotes, switchAccount);
   };
 
+  let pollTimer = null;
+  const startPolling = () => {
+    clearInterval(pollTimer);
+    send({ type: 'poll-images' });
+    pollTimer = setInterval(() => send({ type: 'poll-images' }), 5000);
+  };
+
   const showMainScreen = () => {
     show('main');
+    startPolling();
     refresh();
     send({ type: 'sync-from-db' }).then(refresh);
   };
@@ -227,15 +235,30 @@ const PopupUI = (() => {
     const base = baseTitleOf(it) || '(sans titre)';
     body.append(el('h2', 'name', base));
     const s = seasonOf(it);
-    const sub = it.isFilm ? (it.filmTitle || 'Film') : (s > 1 ? `Saison ${s}` : '');
+    const sub = it.isFilm ? (it.filmTitle || 'Film') : `Saison ${s}`;
     if (sub) body.append(el('div', 'sub', sub));
-    const chips = el('div', 'chips');
-    for (const [lang, d] of Object.entries(it.episodes || {})) {
-      const chip = el('span', 'chip', Helpers.getLangLabel(lang));
-      if (!it.isFilm && !d.isFilm) chip.append(el('b', '', d.episode != null ? String(d.episode) : '?'));
-      chips.append(chip);
+    const groups = {};
+    for (const [key, d] of Object.entries(it.episodes || {})) {
+      const [site, lang] = key.includes('__') ? key.split('__') : [d.site || it.sourceSite || '', key];
+      (groups[site] ||= []).push({ lang, d });
     }
-    body.append(chips);
+    for (const [site, entries] of Object.entries(groups)) {
+      const line = el('div', 'chips');
+      const logo = el('img', 'site-logo sm');
+      logo.alt = Helpers.siteName(site);
+      logo.title = Helpers.siteName(site);
+      logo.src = Helpers.siteLogoUrl(site);
+      line.append(logo);
+      for (const { lang, d } of entries) {
+        const chip = el('button', 'chip', Helpers.getLangLabel(lang));
+        chip.type = 'button';
+        chip.title = `Ouvrir sur ${Helpers.siteName(site) || 'le site'}`;
+        if (!it.isFilm && !d.isFilm) chip.append(el('b', '', d.episode != null ? String(d.episode) : '?'));
+        chip.addEventListener('click', () => { if (d.url) send({ type: 'focus-or-open', url: d.url }); });
+        line.append(chip);
+      }
+      body.append(line);
+    }
     const strip = buildStrip(it);
     if (strip) body.append(strip);
 
@@ -265,12 +288,7 @@ const PopupUI = (() => {
     side.append(big, actions);
 
     const when = el('div', 'sub', Helpers.relativeTime(it.lastSeen));
-    const logo = el('img', 'site-logo');
-    logo.alt = Helpers.siteName(it.sourceSite);
-    logo.title = Helpers.siteName(it.sourceSite);
-    logo.src = Helpers.siteLogoUrl(it.sourceSite);
-    const foot = el('div', 'actions');
-    foot.append(logo, when);
+    const foot = when;
     body.append(foot);
 
     row.append(poster, body, side);

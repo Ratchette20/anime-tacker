@@ -11,7 +11,8 @@ user/{uid}/animes/{animeKey}    un document par animé et par saison (ou par fil
 user/{uid}/signalements/{id}    historique des signalements : type (image | issue), title, season,
                                 details, imageKey, currentImage, status, createdAt
 
-image/globale/items/{titleKey}  toutes les images : image, title, season, autoSource, uploadedAt
+image/globale/items/{titleKey}  toutes les images : image, title, season, autoSource, uploadedAt,
+                                updatedAt (millisecondes, obligatoire)
 image/signalee/items/{titleKey} images à vérifier par Gemini : title, season, currentImage,
                                 reason (wrong | missing), status (pending | resolved),
                                 requestCount, requestedAt, lastRequestAt
@@ -38,3 +39,25 @@ url/{site}                      anime-sama, voir-anime : domain (ex. "anime-sama
 ## Synchronisation
 
 Toutes les 30 minutes (alarme), au démarrage, à la connexion et à l'ouverture du popup : fusion des animés, récupération des images globales en lot, envoi de ce qui manque.
+
+## Images en direct
+
+L'extension interroge `image/globale/items` pour les documents dont `updatedAt` est plus récent que sa dernière vérification : toutes les minutes en arrière-plan, toutes les 5 secondes quand le popup est ouvert. Pour corriger une image (à la main ou avec le bot), écrire `image` et mettre `updatedAt` à l'heure actuelle en millisecondes : tous les utilisateurs qui suivent cet animé voient la nouvelle image.
+
+Coût : environ 1 lecture par minute et par utilisateur en arrière-plan (quota gratuit : 50 000 lectures par jour).
+
+```python
+db.collection("image").document("globale").collection("items").document(title_key).set({
+    "title": title, "season": 1, "image": url,
+    "autoSource": "gemini", "updatedAt": int(time.time() * 1000)
+}, merge=True)
+db.collection("image").document("signalee").collection("items").document(title_key).update({"status": "resolved"})
+```
+
+## Fichiers modèles
+
+Au premier lancement, si la base est vide, l'extension crée des documents `_template` : `image/globale/items/_template`, `image/signalee/items/_template`, `user/{uid}/animes/_template` et `user/{uid}/signalements/_template`. Ils montrent la structure et sont ignorés par la synchronisation. Le bot doit ignorer les clés qui commencent par `_` et ne traiter que `status == "pending"`.
+
+## Plusieurs sites
+
+Chaque épisode est enregistré par site et par langue (clé `site__langue`, par exemple `anime-sama__vostfr` et `franime__vf`). Le popup affiche une ligne par site, avec ses langues et son épisode.
