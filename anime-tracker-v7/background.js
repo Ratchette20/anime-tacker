@@ -19,6 +19,7 @@ const IMG_CACHE_MS    = 10 * 60 * 1000;
 const IMG_REQUEST_MS  = 24 * 60 * 60 * 1000;
 const IMG_UPLOAD_MS   = 7 * 24 * 60 * 60 * 1000;
 const REDIRECT_SITES  = ['anime-sama', 'voir-anime'];
+const DEFAULT_DOMAINS = { 'anime-sama': 'anime-sama.to', 'voir-anime': 'voir-anime.to' };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const S = v => ({ stringValue: String(v ?? '') });
@@ -373,10 +374,17 @@ async function fetchUrlSite() {
     const res = await pubFetch(`${FS}/${URL_COL}`);
     if (!res.ok) return null;
     const domains = {};
+    const seen = new Set();
     for (const doc of (await res.json()).documents || []) {
       const site = doc.name.split('/').pop();
+      seen.add(site);
       const domain = cleanDomain(site, doc.fields?.domain?.stringValue);
       if (REDIRECT_SITES.includes(site) && domain) domains[site] = domain;
+    }
+    for (const site of REDIRECT_SITES) {
+      if (seen.has(site)) continue;
+      domains[site] = DEFAULT_DOMAINS[site];
+      pubFetch(`${FS}/${URL_COL}/${site}?currentDocument.exists=false`, { fields: { domain: S(DEFAULT_DOMAINS[site]), updatedAt: I(Date.now()) } }).catch(() => {});
     }
     await chrome.storage.local.set({ siteDomains: domains });
     return domains;
