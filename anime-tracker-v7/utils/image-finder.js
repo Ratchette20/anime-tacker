@@ -16,7 +16,8 @@ const JikanHelper = (() => {
     a = norm(a); b = norm(b);
     if (!a || !b) return 0;
     if (a === b) return 1;
-    if (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))) return 0.8;
+    const short = a.length < b.length ? a : b, long = short === a ? b : a;
+    if (short.length >= 4 && short.length / long.length >= 0.5 && long.includes(short)) return 0.8;
     if (a.length < 2 || b.length < 2) return 0;
     const A = bigrams(a), B = bigrams(b);
     let inter = 0;
@@ -24,9 +25,12 @@ const JikanHelper = (() => {
     return (2 * inter) / (a.length + b.length - 2);
   };
 
+  const state = { failed: false };
+
   const getJson = async (url, opts = {}) => {
     const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(5000) });
-    return res.ok ? res.json() : null;
+    if (!res.ok) { if (res.status !== 404) state.failed = true; return null; }
+    return res.json();
   };
 
   const tryOMDB = async title => {
@@ -34,7 +38,7 @@ const JikanHelper = (() => {
       try {
         const d = await getJson(`https://www.omdbapi.com/?t=${encodeURIComponent(title)}&apikey=${OMDB_KEY}${type}`);
         if (d?.Response === 'True' && d.Poster && d.Poster !== 'N/A' && similarity(title, d.Title) >= 0.6) return d.Poster;
-      } catch (e) {}
+      } catch (e) { state.failed = true; }
     }
     return null;
   };
@@ -51,11 +55,16 @@ const JikanHelper = (() => {
       if (!media) return null;
       const names = [media.title?.romaji, media.title?.english].filter(Boolean);
       if (Math.max(0, ...names.map(n => similarity(title, n))) >= 0.6) return media.coverImage?.large || media.coverImage?.medium || null;
-    } catch (e) {}
+    } catch (e) { state.failed = true; }
     return null;
   };
 
-  const cacheKey = title => `_cover_${norm(title).slice(0, 80)}`;
+  const hash = s => { let h = 5381; for (const c of s) h = ((h << 5) + h + c.codePointAt(0)) | 0; return Math.abs(h).toString(36); };
+
+  const cacheKey = title => {
+    const n = norm(title);
+    return `_cover_${n.length > 60 ? `${n.slice(0, 60)}_${hash(n)}` : n}`;
+  };
 
   const readCache = key => new Promise(resolve => {
     try { chrome.storage.local.get([key], res => resolve(chrome.runtime.lastError ? null : (res[key] || null))); }
@@ -74,10 +83,13 @@ const JikanHelper = (() => {
       mem.set(key, entry);
       return entry.url || domFallback || null;
     }
+    state.failed = false;
     const url = (await tryOMDB(title)) || (await tryAniList(title)) || null;
-    entry = { url: url || '', ts: Date.now() };
-    mem.set(key, entry);
-    writeCache(key, url);
+    if (url || !state.failed) {
+      entry = { url: url || '', ts: Date.now() };
+      mem.set(key, entry);
+      writeCache(key, url);
+    }
     return url || domFallback || null;
   };
 

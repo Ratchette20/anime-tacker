@@ -33,7 +33,7 @@ const ContentScript = (() => {
     try {
       const { resumeNoticeEnabled } = await chrome.storage.local.get('resumeNoticeEnabled');
       if (resumeNoticeEnabled === false) return;
-      ResumeNotice.show({ episode: resume.episode, season: resume.season, lang: resume.lang, current: Number(data.episode) });
+      ResumeNotice.show({ episode: resume.episode, season: resume.season, lang: resume.lang, current: data.episode == null ? null : Number(data.episode) });
     } catch (e) {}
   };
 
@@ -64,7 +64,7 @@ const ContentScript = (() => {
     const sig = signature();
     try {
       let extracted = null;
-      try { extracted = await extractor.extract(); } catch (e) {}
+      try { extracted = await extractor.extract(); } catch (e) { console.warn('[Tracker] Extraction error:', e); }
       const ok = extracted ? await processExtractedData(extracted) : false;
       if (ok) { lastSignature = sig; attempts = 0; }
       else if (++attempts >= 3) { lastSignature = sig; attempts = 0; }

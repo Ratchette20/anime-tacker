@@ -36,9 +36,9 @@ const Helpers = (() => {
 
   const siteKey = host => {
     const h = normHost(host);
-    if (h.startsWith('anime-sama.')) return 'anime-sama';
-    if (h.startsWith('voir-anime.')) return 'voiranime';
-    if (h.startsWith('franime.')) return 'franime';
+    if (h.includes('anime-sama')) return 'anime-sama';
+    if (h.includes('voir-anime') || h.includes('voiranime')) return 'voiranime';
+    if (h.includes('franime')) return 'franime';
     if (h.includes('animationdigitalnetwork')) return 'adn';
     if (h.includes('crunchyroll')) return 'crunchyroll';
     return '';

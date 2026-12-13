@@ -11,6 +11,7 @@ const USER_COL   = 'user';
 const IMG_GLOBAL = 'image/globale/items';
 const IMG_REPORT = 'image/signalee/items';
 const URL_COL    = 'url';
+const OLD_COL    = 'users_anime';
 
 const SCHEMA_VERSION  = 2;
 const SYNC_EVERY_MS   = 30 * 60 * 1000;
@@ -360,7 +361,7 @@ async function firebaseResetPassword(email) {
 
 const cleanDomain = (site, raw) => {
   const d = String(raw || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && d.startsWith(`${site}.`) ? d : '';
+  return new RegExp(`^${site}\\.[a-z]{2,24}$`).test(d) ? d : '';
 };
 
 async function loadDomains() {
@@ -455,13 +456,15 @@ async function bumpImageReport(title, season, currentImage, reason) {
   let res;
   if (check.ok) {
     const f = (await check.json()).fields || {};
-    const fields = { requestCount: I(parseInt(f.requestCount?.integerValue || 0, 10) + 1), lastRequestAt: I(now) };
+    const fields = { requestCount: I((parseInt(f.requestCount?.integerValue, 10) || 0) + 1), lastRequestAt: I(now) };
     const fieldMask = ['requestCount', 'lastRequestAt'];
     if (reason === 'wrong') {
       Object.assign(fields, { reason: S('wrong'), currentImage: S(currentImage), status: S('pending') });
       fieldMask.push('reason', 'currentImage', 'status');
     }
     res = await pubFetch(`${path}?${mask(fieldMask)}`, { fields });
+  } else if (check.status !== 404) {
+    return false;
   } else {
     res = await pubFetch(path, { fields: {
       title: S(title), season: I(season), currentImage: S(currentImage), reason: S(reason), status: S('pending'),
@@ -655,7 +658,18 @@ async function syncUser(uid) {
     await ensureProfile(currentUser?.uid === uid ? currentUser : { uid, email: '', displayName: '' });
 
     const docs = await listDocs(uid, `${FS}/${USER_COL}/${uid}/animes`);
+    const oldFlag = `oldCloud_${uid}`;
+    let oldDone = !!(await getLocal(oldFlag))[oldFlag];
+    let oldDocs = [];
+    if (!oldDone) {
+      try { oldDocs = await listDocs(uid, `${FS}/${OLD_COL}/${uid}/animes`); oldDone = true; }
+      catch (e) { oldDone = /\(403\)/.test(e.message); }
+    }
     const exact = {}, all = {}, legacyIds = {};
+    for (const doc of oldDocs) {
+      const rr = docToRecord(doc);
+      if (rr.baseTitle && rr.key) all[rr.key] = mergeRecords(all[rr.key], rr, { imageFrom: 'b' });
+    }
     for (const doc of docs) {
       const rr = docToRecord(doc);
       if (!rr.baseTitle || !rr.key) continue;
@@ -689,7 +703,7 @@ async function syncUser(uid) {
     }
 
     await pushStats(uid, merged).catch(() => {});
-    await chrome.storage.local.set({ [`lastSync_${uid}`]: Date.now() });
+    await chrome.storage.local.set({ [`lastSync_${uid}`]: Date.now(), ...(oldDone ? { [oldFlag]: true } : {}) });
     return { total: Object.keys(merged).length, pushed };
   } finally { syncing.delete(uid); }
 }

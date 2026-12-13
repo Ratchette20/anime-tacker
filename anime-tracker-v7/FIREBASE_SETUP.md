@@ -26,7 +26,7 @@ url/{site}                      anime-sama, voir-anime : domain (ex. "anime-sama
 1. Firebase Console, Authentication : activer Email/Mot de passe.
 2. Firestore Database : créer la base, puis coller `firestore.rules` dans l'onglet Règles et publier.
 3. Créer les documents `url/anime-sama` et `url/voir-anime` avec un champ texte `domain`.
-4. Recharger l'extension. Les anciennes données `users_anime` ne sont pas migrées côté serveur : les données locales sont renvoyées automatiquement dans `user/{uid}/animes` à la première synchronisation.
+4. Recharger l'extension. Les anciennes données `users_anime/{uid}/animes` sont lues une fois à la première synchronisation et copiées dans `user/{uid}/animes` (les règles fournies gardent la lecture de l'ancien chemin ; l'ancienne collection n'est pas supprimée).
 
 ## Rôles
 

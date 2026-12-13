@@ -37,20 +37,20 @@ const ResumeNotice = (() => {
     return n;
   };
 
-  const dismiss = () => {
-    if (!host) return;
-    const h = host;
-    host = null;
+  const dismiss = h => {
+    if (!h || h.dataset.leaving) return;
+    h.dataset.leaving = '1';
+    if (host === h) host = null;
     const toast = h.shadowRoot.querySelector('.toast');
     if (toast) { toast.classList.add('out'); setTimeout(() => h.remove(), 240); }
     else h.remove();
   };
 
   const show = ({ episode, season, lang, current }) => {
-    dismiss();
-    host = document.createElement('div');
-    host.id = 'at-resume-host';
-    const root = host.attachShadow({ mode: 'open' });
+    dismiss(host);
+    const mine = host = document.createElement('div');
+    mine.id = 'at-resume-host';
+    const root = mine.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = CSS;
 
@@ -66,18 +66,19 @@ const ResumeNotice = (() => {
 
     const close = el('button', 'close', '×');
     close.setAttribute('aria-label', 'Fermer');
-    close.addEventListener('click', e => { e.stopPropagation(); dismiss(); });
+    close.addEventListener('click', e => { e.stopPropagation(); dismiss(mine); });
     const bar = el('div', 'bar');
-    bar.addEventListener('animationend', dismiss);
-    toast.addEventListener('click', dismiss);
+    bar.addEventListener('animationend', () => dismiss(mine));
+    toast.addEventListener('click', () => dismiss(mine));
     toast.append(close, bar);
 
     root.append(style, toast);
-    document.documentElement.appendChild(host);
+    document.documentElement.appendChild(mine);
   };
 
   const shouldShow = (resume, data) => {
     if (!resume || !resume.url || data.isFilm) return false;
+    if (data.episode == null) return false;
     const current = Number(data.episode);
     if (!Number.isFinite(current) || resume.episode <= current) return false;
     const before = Helpers.urlHost(resume.url);

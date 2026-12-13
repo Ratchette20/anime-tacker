@@ -385,14 +385,14 @@ const PopupUI = (() => {
 
   forms.login.addEventListener('submit', e => {
     e.preventDefault();
-    const email = $('loginEmail').value.trim(), password = $('loginPassword').value;
+    const email = $('loginEmail').value.trim(), password = $('loginPassword').value.trim();
     if (!email || !password) { $('loginError').textContent = 'Renseigne ton email et ton mot de passe.'; return; }
     submitAuth($('loginBtn'), $('loginError'), 'Se connecter', () => send({ type: 'firebase-login', email, password }));
   });
 
   forms.register.addEventListener('submit', e => {
     e.preventDefault();
-    const email = $('registerEmail').value.trim(), password = $('registerPassword').value, displayName = $('registerDisplayName').value.trim();
+    const email = $('registerEmail').value.trim(), password = $('registerPassword').value.trim(), displayName = $('registerDisplayName').value.trim();
     if (!email || !password) { $('registerError').textContent = 'Renseigne ton email et un mot de passe.'; return; }
     submitAuth($('registerBtn'), $('registerError'), 'Créer le compte', () => send({ type: 'firebase-register', email, password, displayName }));
   });
