@@ -1,9 +1,8 @@
 const ContentScript = (() => {
   let currentAnimeData = null;
-  let lastSignature    = null;   // dernière page/épisode traité avec succès
-  let attempts         = 0;
-  let running          = false;
-  let postRedirectDone = false;
+  let lastSignature = null;
+  let attempts = 0;
+  let running = false;
 
   const selectExtractor = () => {
     const h = location.hostname.toLowerCase();
@@ -25,15 +24,22 @@ const ContentScript = (() => {
     } catch (e) {}
   };
 
-  // Un film n'a pas de numéro d'épisode : il doit quand même être enregistré
   const isValid = d => !!(d && d.title && (d.isFilm || (d.episode !== null && d.episode !== undefined)));
 
-  // Change quand l'utilisateur change de page OU d'épisode (sites SPA, sélecteur Anime-Sama)
   const signature = () => `${location.href}|${document.querySelector('#selectEpisodes')?.value || ''}`;
 
-  const processExtractedData = async (extractedData) => {
-    if (!isValid(extractedData)) return false;
-    currentAnimeData = { ...extractedData, detectedAt: Date.now() };
+  const maybeNotify = async (resume, data) => {
+    if (!ResumeNotice.shouldShow(resume, data)) return;
+    try {
+      const { resumeNoticeEnabled } = await chrome.storage.local.get('resumeNoticeEnabled');
+      if (resumeNoticeEnabled === false) return;
+      ResumeNotice.show({ episode: resume.episode, season: resume.season, lang: resume.lang, current: Number(data.episode) });
+    } catch (e) {}
+  };
+
+  const processExtractedData = async extracted => {
+    if (!isValid(extracted)) return false;
+    currentAnimeData = { ...extracted, detectedAt: Date.now() };
     const imgTitle  = currentAnimeData.title;
     const imgSeason = currentAnimeData.isFilm ? 1 : (currentAnimeData.season || 1);
     await new Promise(resolve => {
@@ -45,10 +51,8 @@ const ContentScript = (() => {
       });
       setTimeout(resolve, 4000);
     });
-    safeSend({ type: 'save-anime', data: currentAnimeData }, res => {
-      if (res?.saved)   console.log('[Tracker] Sauvegardé', res.key);
-      if (res?.updated) console.log('[Tracker] Mis à jour', res.key);
-    });
+    const data = currentAnimeData;
+    safeSend({ type: 'save-anime', data }, res => maybeNotify(res?.resume, data));
     return true;
   };
 
@@ -59,20 +63,18 @@ const ContentScript = (() => {
     running = true;
     const sig = signature();
     try {
-      if (!postRedirectDone && typeof UrlRedirect !== 'undefined') { postRedirectDone = true; UrlRedirect.checkPostRedirect(); }
       let extracted = null;
-      try { extracted = await extractor.extract(); }
-      catch (e) { console.error('[Tracker] Extraction error:', e); }
+      try { extracted = await extractor.extract(); } catch (e) {}
       const ok = extracted ? await processExtractedData(extracted) : false;
-      if (ok) { lastSignature = sig; attempts = 0; console.log('[Tracker] OK:', currentAnimeData.title); }
-      else if (++attempts >= 3) { lastSignature = sig; attempts = 0; } // page sans animé : on arrête de réessayer
+      if (ok) { lastSignature = sig; attempts = 0; }
+      else if (++attempts >= 3) { lastSignature = sig; attempts = 0; }
     } finally { running = false; }
   };
 
   const init = () => {
     run();
     const timer = setInterval(() => {
-      if (!chrome?.runtime?.id) { clearInterval(timer); return; } // extension rechargée
+      if (!chrome?.runtime?.id) { clearInterval(timer); return; }
       if (!running && signature() !== lastSignature) run();
     }, 2000);
   };

@@ -1,4 +1,3 @@
-// Configuration globale de l'extension
 const Config = (() => {
   const CONNECTION_ENABLED = true;
 
@@ -11,20 +10,9 @@ const Config = (() => {
     appId:             "1:12245205507:web:bf72b5c146c857e20c8436"
   };
 
-  const SITE_URL  = "https://track-my-anime.blogspot.com";
-  const SAVE_MODE = CONNECTION_ENABLED ? 'firebase' : 'local';
+  const SITE_URL = "https://track-my-anime.blogspot.com";
 
-  const isConnected      = () => CONNECTION_ENABLED;
-  const getFirebaseConfig = () => CONNECTION_ENABLED ? FIREBASE_CONFIG : null;
-  const getSiteUrl       = () => CONNECTION_ENABLED ? SITE_URL : null;
-  const getSaveMode      = () => SAVE_MODE;
-  const logStatus        = () => {
-    console.log('[Anime Tracker] Config:', CONNECTION_ENABLED
-      ? '✅ CONNECTÉ — Firebase: ' + FIREBASE_CONFIG.projectId
-      : '❌ LOCAL SEULEMENT');
-  };
+  const isConnected = () => CONNECTION_ENABLED;
 
-  return { isConnected, getFirebaseConfig, getSiteUrl, getSaveMode, logStatus, CONNECTION_ENABLED };
+  return { FIREBASE_CONFIG, SITE_URL, CONNECTION_ENABLED, isConnected };
 })();
-
-Config.logStatus();
