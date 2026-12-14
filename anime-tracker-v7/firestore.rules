@@ -2,31 +2,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMod() {
+      return signedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid));
+    }
+
+    function validTheme(t) {
+      return t is map && t.keys().hasOnly(['accent', 'accent2', 'bg', 'surface', 'text', 'bgImage', 'bgDim', 'bgBlur', 'radius', 'buttonStyle', 'density', 'font']);
+    }
+
+    match /moderators/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
     match /user/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow create: if request.auth != null && request.auth.uid == uid
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if isMod();
+      allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.plan == 'free'
         && !('theme' in request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid
+      allow update: if signedIn() && request.auth.uid == uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'theme']);
+      allow update: if signedIn() && request.auth.uid == uid
+        && resource.data.plan == 'premium'
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
+        && (!('theme' in request.resource.data) || validTheme(request.resource.data.theme));
+      allow update: if isMod();
 
       match /animes/{animeKey} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if signedIn() && request.auth.uid == uid;
       }
 
       match /signalements/{id} {
-        allow read, create: if request.auth != null && request.auth.uid == uid;
+        allow read, create: if signedIn() && request.auth.uid == uid;
       }
     }
 
     match /users_anime/{uid}/animes/{animeKey} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
     }
 
     match /image/signalee/items/{key} {
       allow read: if true;
       allow create: if request.resource.data.status == 'pending' || key == '_template';
       allow update: if request.resource.data.status == 'pending' && key != '_template';
+      allow update, delete: if isMod();
     }
 
     match /image/globale/items/{key} {
@@ -35,6 +58,7 @@ service cloud.firestore {
         && request.resource.data.image.matches('https://.*')
         && request.resource.data.image.size() < 600
         && request.resource.data.updatedAt is int;
+      allow write: if isMod();
     }
 
     match /url/{site} {
@@ -42,6 +66,7 @@ service cloud.firestore {
       allow create: if site in ['anime-sama', 'voir-anime']
         && request.resource.data.domain is string
         && request.resource.data.domain.matches(site == 'anime-sama' ? 'anime-sama\\.[a-z]{2,24}' : 'voir-?anime\\.[a-z]{2,24}');
+      allow write: if isMod();
     }
   }
 }

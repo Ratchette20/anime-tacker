@@ -1,4 +1,4 @@
-importScripts('config.js', 'utils/helpers.js');
+importScripts('config.js', 'utils/helpers.js', 'utils/theme.js');
 
 const FIREBASE_API_KEY = Config.FIREBASE_CONFIG.apiKey;
 const FIREBASE_PROJECT = Config.FIREBASE_CONFIG.projectId;
@@ -21,7 +21,6 @@ const IMG_UPLOAD_MS   = 7 * 24 * 60 * 60 * 1000;
 const REDIRECT_SITES  = ['anime-sama', 'voir-anime'];
 const DEFAULT_DOMAINS = { 'anime-sama': 'anime-sama.to', 'voir-anime': 'voiranime.cx' };
 const SITE_PREFIX     = { 'anime-sama': 'anime-sama', 'voir-anime': 'voir-?anime' };
-const HEX = /^#[0-9a-f]{6}$/i;
 
 const S = v => ({ stringValue: String(v ?? '') });
 const I = v => ({ integerValue: String(Math.trunc(Number(v) || 0)) });
@@ -201,13 +200,11 @@ function recordToFields(r) {
 
 function docToProfile(doc) {
   const f = doc.fields || {};
-  const t = f.theme?.mapValue?.fields || {};
-  const hex = k => HEX.test(t[k]?.stringValue || '') ? t[k].stringValue : '';
   return {
     displayName: f.displayName?.stringValue || '',
     plan: f.plan?.stringValue === 'premium' ? 'premium' : 'free',
     createdAt: parseInt(f.createdAt?.integerValue || 0, 10) || 0,
-    theme: { accent: hex('accent'), accent2: hex('accent2') },
+    theme: Theme.fromFields(f.theme),
     totalAnimes: parseInt(f.totalAnimes?.integerValue || 0, 10) || 0,
     totalEpisodes: parseInt(f.totalEpisodes?.integerValue || 0, 10) || 0
   };
@@ -308,7 +305,7 @@ async function ensureProfile(user) {
         totalAnimes: I(0), totalEpisodes: I(0), updatedAt: I(now)
       } } });
       if (!w.ok) return null;
-      profile = { displayName: user.displayName || '', plan: 'free', createdAt, theme: { accent: '', accent2: '' }, totalAnimes: 0, totalEpisodes: 0 };
+      profile = { displayName: user.displayName || '', plan: 'free', createdAt, theme: Theme.sanitize({}), totalAnimes: 0, totalEpisodes: 0 };
     } else if (r.ok) {
       profile = docToProfile(await r.json());
       const displayName = user.displayName || profile.displayName;
@@ -326,6 +323,17 @@ async function ensureProfile(user) {
     ensureUserTemplates(user.uid).catch(() => {});
     return profile;
   } catch (e) { return null; }
+}
+
+async function refreshProfile() {
+  const { currentUser: u } = await getLocal('currentUser');
+  if (!u?.uid || u.isLocal) return { ok: false };
+  try {
+    const r = await authFetch(u.uid, `${FS}/${USER_COL}/${u.uid}`);
+    if (!r.ok) return { ok: false };
+    await chrome.storage.local.set({ [`profile_${u.uid}`]: docToProfile(await r.json()) });
+    return { ok: true };
+  } catch (e) { return { ok: false }; }
 }
 
 async function pushStats(uid, items) {
@@ -901,6 +909,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'report-issue':     return reply(reportIssue(msg.title, msg.season || 1, msg.details));
     case 'focus-or-open':    return reply(focusOrOpen(msg.url));
     case 'poll-images':      return reply(pollImages());
+    case 'refresh-profile':  return reply(refreshProfile());
     case 'firebase-login':
       return reply((async () => {
         const result = await firebaseLogin(msg.email, msg.password);

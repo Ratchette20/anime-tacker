@@ -61,3 +61,16 @@ Au premier lancement, si la base est vide, l'extension crée des documents `_tem
 ## Plusieurs sites
 
 Chaque épisode est enregistré par site et par langue (clé `site__langue`, par exemple `anime-sama__vostfr` et `franime__vf`). Le popup affiche une ligne par site, avec ses langues et son épisode.
+
+## Modérateurs et thème premium
+
+```
+moderators/{uid}                un document par modérateur (champs libres), créé à la main dans la console
+user/{uid}.theme                accent, accent2, bg, surface, text (#rrggbb), bgImage (https), bgDim (0-90),
+                                bgBlur (0-20), radius, buttonStyle, density, font
+```
+
+- Un modérateur peut lire les comptes, changer `plan` et `theme`, corriger les images (`image/globale`, `image/signalee`) et modifier `url/*`. Pour en créer un : Firestore, collection `moderators`, ID du document = uid du compte (visible dans Authentication).
+- Un compte premium peut modifier son propre `theme` (champs limités à la liste ci-dessus par les règles). Un compte gratuit ne peut rien modifier.
+- Le thème est appliqué dans l'extension uniquement si `plan == "premium"`. Le popup le relit à l'ouverture puis toutes les minutes.
+- Le mini site de test est dans le dossier `site/` (fichiers statiques, à héberger n'importe où, par exemple GitHub Pages). Ses clés sont dans `site/config.js`. `site/styles.css` et `site/theme.js` sont des copies de `utils/theme.js` et `styles.css` de l'extension : les recopier après toute modification.

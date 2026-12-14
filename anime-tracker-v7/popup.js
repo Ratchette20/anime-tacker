@@ -12,7 +12,6 @@ const PopupUI = (() => {
   const profileModal = $('profileModal'), reportModal = $('reportModal');
   const forms = { login: $('loginForm'), register: $('registerForm'), forgot: $('forgotForm') };
 
-  const HEX = /^#[0-9a-f]{6}$/i;
   let currentUser = null;
   let allAccounts = [];
   let reportingItem = null;
@@ -96,11 +95,14 @@ const PopupUI = (() => {
     if (remotes.length) renderAccounts($('loginAccountsList'), remotes, switchAccount);
   };
 
-  let pollTimer = null;
+  let pollTimer = null, profileTimer = null;
   const startPolling = () => {
     clearInterval(pollTimer);
     send({ type: 'poll-images' });
+    send({ type: 'refresh-profile' });
     pollTimer = setInterval(() => send({ type: 'poll-images' }), 5000);
+    clearInterval(profileTimer);
+    profileTimer = setInterval(() => send({ type: 'refresh-profile' }), 60000);
   };
 
   const showMainScreen = () => {
@@ -169,18 +171,7 @@ const PopupUI = (() => {
     return Object.entries(res[key] || {}).map(([k, d]) => ({ title: k, ...d }));
   };
 
-  const inkFor = hex => {
-    const n = parseInt(hex.slice(1), 16);
-    const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    return lum > 0.6 ? '#1a1220' : '#ffffff';
-  };
-
-  const applyTheme = () => {
-    const root = document.documentElement.style;
-    const accent = profile?.plan === 'premium' && HEX.test(profile.theme?.accent || '') ? profile.theme.accent : '';
-    if (accent) { root.setProperty('--accent', accent); root.setProperty('--accent-ink', inkFor(accent)); }
-    else { root.removeProperty('--accent'); root.removeProperty('--accent-ink'); }
-  };
+  const applyTheme = () => Theme.apply(profile?.plan === 'premium' ? profile.theme : null, document.documentElement);
 
   const loadProfile = async () => {
     profile = null;

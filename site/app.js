@@ -1,0 +1,368 @@
+const API_KEY = FIREBASE_CONFIG.apiKey;
+const DB = `projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
+const FS = `https://firestore.googleapis.com/v1/${DB}`;
+const AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts';
+const TOKEN = 'https://securetoken.googleapis.com/v1/token';
+const SESSION_KEY = 'tm_mod_session';
+
+const $ = id => document.getElementById(id);
+
+const h = (tag, attrs, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k in n && k !== 'list') n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat().filter(x => x != null && x !== false));
+  return n;
+};
+
+const state = { uid: '', email: '', token: '', refresh: '', expires: 0, isMod: false, profile: null, theme: Theme.sanitize({}), tab: 'theme', loaded: false };
+
+const PRESETS = {
+  'Sakura': {},
+  'Minuit': { accent: '#6ea8ff', accent2: '#b58cff', bg: '#0c1020', surface: '#151a30', buttonStyle: 'gradient', radius: 'round' },
+  'Forêt': { accent: '#5ed39a', accent2: '#c6e86b', bg: '#0f1a15', surface: '#18271f', radius: 'soft', font: 'rounded' },
+  'Papier': { accent: '#c2410c', accent2: '#c2410c', bg: '#f7f3ea', surface: '#ffffff', text: '#2a2118', buttonStyle: 'outline', radius: 'square', font: 'serif' }
+};
+
+const LABELS = {
+  radius: { square: 'Angles droits', soft: 'Doux', round: 'Arrondi', pill: 'Très arrondi' },
+  buttonStyle: { solid: 'Plein', outline: 'Contour', soft: 'Teinté', gradient: 'Dégradé' },
+  density: { compact: 'Compacte', comfy: 'Aérée' },
+  font: { system: 'Système', serif: 'Avec empattements', rounded: 'Arrondie', mono: 'Monospace' }
+};
+
+const toast = (text, error) => {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = 'toast' + (error ? ' error' : '');
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, 3500);
+};
+
+const fromV = v => {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if (v.mapValue) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fromV(x)]));
+  return null;
+};
+const fromDoc = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, fromV(v)])) });
+const V = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(Math.trunc(v)) } : v;
+const maskQ = f => f.map(x => `updateMask.fieldPaths=${x}`).join('&');
+
+const saveSession = () => localStorage.setItem(SESSION_KEY, JSON.stringify({ refresh: state.refresh }));
+
+const refreshToken = async () => {
+  const res = await fetch(`${TOKEN}?key=${API_KEY}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(state.refresh)}`
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error('Session expirée, reconnecte-toi');
+  state.token = d.id_token;
+  state.refresh = d.refresh_token || state.refresh;
+  state.uid = d.user_id;
+  state.expires = Date.now() + Number(d.expires_in || 3600) * 1000;
+  saveSession();
+};
+
+const api = async (url, opts = {}) => {
+  if (!state.token || Date.now() > state.expires - 60000) await refreshToken();
+  const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}key=${API_KEY}`, {
+    method: opts.method || 'GET',
+    headers: { Authorization: `Bearer ${state.token}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (res.status === 404 && opts.allow404) return null;
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    const err = j.error || j[0]?.error || {};
+    throw new Error(res.status === 403 ? 'Accès refusé par les règles Firestore' : (err.message || `Erreur ${res.status}`));
+  }
+  return res.json();
+};
+
+const patch = (path, fields) => api(`${FS}/${path}?${maskQ(Object.keys(fields))}`, { method: 'PATCH', body: { fields } });
+
+const query = async (parent, sq) => {
+  const rows = await api(`${FS}${parent ? '/' + parent : ''}:runQuery`, { method: 'POST', body: { structuredQuery: sq } });
+  return rows.filter(r => r.document).map(r => r.document);
+};
+
+const login = async (email, password) => {
+  const res = await fetch(`${AUTH}:signInWithPassword?key=${API_KEY}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true })
+  });
+  const d = await res.json();
+  if (!res.ok) throw new Error('Email ou mot de passe incorrect');
+  Object.assign(state, { uid: d.localId, email: d.email, token: d.idToken, refresh: d.refreshToken, expires: Date.now() + Number(d.expiresIn || 3600) * 1000 });
+  saveSession();
+};
+
+const loadMe = async () => {
+  const mod = await api(`${FS}/moderators/${state.uid}`, { allow404: true }).catch(() => null);
+  state.isMod = !!mod;
+  const doc = await api(`${FS}/user/${state.uid}`, { allow404: true });
+  state.profile = doc ? { ...fromDoc(doc), plan: fromV(doc.fields.plan) === 'premium' ? 'premium' : 'free' } : null;
+  state.theme = Theme.fromFields(doc?.fields?.theme);
+};
+
+const canEdit = () => state.isMod || state.profile?.plan === 'premium';
+
+const sendPreview = () => {
+  const f = $('pv');
+  if (f && f.contentWindow) f.contentWindow.postMessage({ theme: state.theme }, location.origin);
+};
+
+const colorField = (key, label, fallback) => {
+  const input = h('input', { type: 'color', value: state.theme[key] || fallback });
+  input.addEventListener('input', () => { state.theme[key] = input.value; sendPreview(); });
+  const reset = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { state.theme[key] = ''; input.value = fallback; sendPreview(); } }, 'Défaut');
+  return h('label', {}, label, h('div', { class: 'color-row' }, input, reset));
+};
+
+const rangeField = (key, label, min, max) => {
+  const out = h('span', {}, `${state.theme[key]}`);
+  const input = h('input', { type: 'range', min, max, value: state.theme[key] });
+  input.addEventListener('input', () => { state.theme[key] = Number(input.value); out.textContent = input.value; sendPreview(); });
+  return h('label', {}, h('span', {}, label, ' : ', out), input);
+};
+
+const enumField = key => {
+  const sel = h('select', {}, Theme.ENUMS[key].map(v => h('option', { value: v, selected: state.theme[key] === v }, LABELS[key][v])));
+  sel.addEventListener('change', () => { state.theme[key] = sel.value; sendPreview(); });
+  return sel;
+};
+
+const withLabel = (text, el) => h('label', {}, text, el);
+
+const themeActions = () => {
+  const msg = h('p', { class: 'msg', role: 'status' });
+  const save = h('button', { class: 'btn primary', disabled: !canEdit(), onclick: async () => {
+    try {
+      await patch(`user/${state.uid}`, { theme: Theme.toFields(state.theme), updatedAt: V(Date.now()) });
+      msg.className = 'msg'; msg.textContent = "Thème enregistré, l'extension le récupère en moins d'une minute.";
+    } catch (e) { msg.className = 'msg error'; msg.textContent = e.message; }
+  } }, 'Enregistrer le thème');
+  const reset = h('button', { class: 'btn ghost', onclick: () => { state.theme = Theme.sanitize({}); renderPanel(); } }, 'Tout réinitialiser');
+  return h('div', { class: 'actions' }, save, reset, msg);
+};
+
+const themeTab = () => {
+  const frame = h('iframe', { id: 'pv', src: 'preview.html', title: "Aperçu de l'extension" });
+  frame.addEventListener('load', sendPreview);
+  const notice = !state.profile
+    ? h('p', { class: 'notice' }, "Ce compte n'a pas encore de profil. Ouvre l'extension une fois connecté avec ce compte pour le créer.")
+    : !canEdit()
+      ? h('p', { class: 'notice' }, "L'enregistrement du thème est réservé aux comptes premium. L'aperçu reste utilisable.")
+      : null;
+  const form = h('div', { class: 'form' },
+    notice,
+    h('div', { class: 'group' }, h('h3', {}, 'Préréglages'),
+      h('div', { class: 'presets' }, Object.entries(PRESETS).map(([name, t]) =>
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { state.theme = Theme.sanitize(t); renderPanel(); } }, name)))),
+    h('div', { class: 'group' }, h('h3', {}, 'Couleurs'),
+      h('div', { class: 'fields' },
+        colorField('accent', 'Couleur principale', '#ff5d8f'),
+        colorField('accent2', 'Couleur secondaire', '#ff5d8f'),
+        colorField('bg', 'Fond', '#17151f'),
+        colorField('surface', 'Surfaces', '#201d2b'),
+        colorField('text', 'Texte', '#ece9f5'))),
+    h('div', { class: 'group' }, h('h3', {}, 'Image de fond'),
+      (() => {
+        const url = h('input', { type: 'url', placeholder: 'https://…', value: state.theme.bgImage });
+        url.addEventListener('change', () => {
+          const ok = !url.value || Theme.sanitize({ bgImage: url.value }).bgImage;
+          if (!ok) { toast('Lien invalide : il doit commencer par https://', true); url.value = state.theme.bgImage; return; }
+          state.theme.bgImage = url.value; sendPreview();
+        });
+        return withLabel('Lien de l’image (https)', url);
+      })(),
+      h('div', { class: 'fields' }, rangeField('bgDim', 'Assombrir le fond (%)', 0, 90), rangeField('bgBlur', 'Flou (px)', 0, 20))),
+    h('div', { class: 'group' }, h('h3', {}, 'Forme'),
+      h('div', { class: 'fields' },
+        withLabel('Arrondis', enumField('radius')),
+        withLabel('Boutons', enumField('buttonStyle')),
+        withLabel('Liste', enumField('density')),
+        withLabel('Police', enumField('font')))),
+    themeActions());
+  return h('div', { class: 'theme-grid' }, form,
+    h('div', { class: 'preview' }, frame, h('p', {}, "Aperçu en direct, identique au popup de l'extension.")));
+};
+
+const planPill = p => h('span', { class: 'pill' + (p === 'premium' ? ' on' : '') }, p === 'premium' ? 'Premium' : 'Gratuit');
+
+const userCard = u => {
+  const act = (label, fn, cls = '') => h('button', { class: `btn sm ${cls}`, onclick: async () => {
+    try { await fn(); toast('Fait'); usersTab.reload(); } catch (e) { toast(e.message, true); }
+  } }, label);
+  return h('div', { class: 'item user' },
+    h('div', {}, h('strong', {}, u.displayName || '(sans pseudo)'), ' ', planPill(u.plan),
+      h('div', { class: 'sub' }, u.email || ''), h('div', { class: 'sub' }, u.id)),
+    h('div', { class: 'btns' },
+      act(u.plan === 'premium' ? 'Passer en gratuit' : 'Passer en premium', () => patch(`user/${u.id}`, { plan: V(u.plan === 'premium' ? 'free' : 'premium') })),
+      act("Appliquer l'éditeur", () => patch(`user/${u.id}`, { theme: Theme.toFields(state.theme) })),
+      act('Effacer le thème', () => patch(`user/${u.id}`, { theme: Theme.toFields({}) }), 'ghost')));
+};
+
+const usersTab = () => {
+  const list = h('div', { class: 'list' });
+  const search = h('input', { type: 'search', placeholder: 'Email exact' });
+  const load = async email => {
+    list.replaceChildren(h('p', { class: 'muted' }, 'Chargement…'));
+    try {
+      const sq = { from: [{ collectionId: 'user' }], limit: 30 };
+      if (email) sq.where = { fieldFilter: { field: { fieldPath: 'email' }, op: 'EQUAL', value: { stringValue: email } } };
+      const docs = (await query('', sq)).map(fromDoc);
+      list.replaceChildren(...(docs.length ? docs.map(userCard) : [h('p', { class: 'muted' }, 'Aucun compte trouvé.')]));
+    } catch (e) { list.replaceChildren(h('p', { class: 'msg error' }, e.message)); }
+  };
+  usersTab.reload = () => load(search.value.trim());
+  load('');
+  return h('div', {},
+    h('div', { class: 'card' }, h('div', { class: 'inline' }, h('label', {}, 'Rechercher un compte', search),
+      h('button', { class: 'btn primary', onclick: () => load(search.value.trim()) }, 'Rechercher'))),
+    list);
+};
+
+function hashStr(s) { let x = 5381; for (const c of s) x = ((x << 5) + x + c.charCodeAt(0)) | 0; return Math.abs(x).toString(36); }
+function titleToKey(title, season) {
+  const raw = (title || '').toLowerCase().trim();
+  let base = raw.replace(/\s+/g, '_').replace(/[^\w]/g, '').slice(0, 100);
+  if (!base && raw) base = 't' + hashStr(raw);
+  return season && season > 1 ? `${base}_s${season}` : base;
+}
+
+const setImage = async (key, title, season, image) => {
+  if (!Theme.sanitize({ bgImage: image }).bgImage) throw new Error('Le lien doit commencer par https://');
+  await patch(`image/globale/items/${key}`, {
+    title: V(title || key), season: V(season || 1), image: V(image), autoSource: V('moderateur'), updatedAt: V(Date.now())
+  });
+};
+
+const imagesTab = () => {
+  const list = h('div', { class: 'list' });
+  const title = h('input', { type: 'text', placeholder: 'Titre exact' });
+  const season = h('input', { type: 'number', min: 1, value: 1 });
+  const url = h('input', { type: 'url', placeholder: 'https://…' });
+
+  const card = d => {
+    const input = h('input', { type: 'url', placeholder: 'Nouvelle image (https://…)' });
+    const resolve = () => patch(`image/signalee/items/${d.id}`, { status: V('resolved'), resolvedAt: V(Date.now()) });
+    return h('div', { class: 'item' },
+      h('img', { src: d.currentImage || '', alt: '' }),
+      h('div', {}, h('strong', {}, d.title || d.id), h('div', { class: 'sub' }, `Saison ${d.season || 1}, ${d.reason === 'missing' ? 'image absente' : 'mauvaise image'}, ${d.requestCount || 1} signalement(s)`),
+        h('div', { class: 'row' }, input)),
+      h('div', { class: 'btns' },
+        h('button', { class: 'btn primary sm', onclick: async () => {
+          try { await setImage(d.id, d.title, d.season, input.value.trim()); await resolve(); toast('Image corrigée, visible dans l’extension'); load(); }
+          catch (e) { toast(e.message, true); }
+        } }, 'Corriger'),
+        h('button', { class: 'btn ghost sm', onclick: async () => { try { await resolve(); toast('Ignoré'); load(); } catch (e) { toast(e.message, true); } } }, 'Ignorer')));
+  };
+
+  const load = async () => {
+    list.replaceChildren(h('p', { class: 'muted' }, 'Chargement…'));
+    try {
+      const docs = (await query('image/signalee', { from: [{ collectionId: 'items' }], where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'pending' } } }, limit: 50 }))
+        .map(fromDoc).filter(d => !d.id.startsWith('_'));
+      list.replaceChildren(...(docs.length ? docs.map(card) : [h('p', { class: 'muted' }, 'Aucune image à vérifier.')]));
+    } catch (e) { list.replaceChildren(h('p', { class: 'msg error' }, e.message)); }
+  };
+  load();
+
+  return h('div', {},
+    h('div', { class: 'card' }, h('h3', {}, 'Modifier une image directement'),
+      h('div', { class: 'inline' }, h('label', {}, 'Titre', title), h('label', {}, 'Saison', season), h('label', {}, 'Lien de l’image', url),
+        h('button', { class: 'btn primary', onclick: async () => {
+          try { await setImage(titleToKey(title.value, Number(season.value) || 1), title.value.trim(), Number(season.value) || 1, url.value.trim()); toast('Image enregistrée'); }
+          catch (e) { toast(e.message, true); }
+        } }, 'Enregistrer'))),
+    h('h3', {}, 'Signalements en attente'), list);
+};
+
+const SITES = { 'anime-sama': /^anime-sama\.[a-z]{2,24}$/, 'voir-anime': /^voir-?anime\.[a-z]{2,24}$/ };
+
+const sitesTab = () => {
+  const box = h('div', {});
+  (async () => {
+    for (const [site, rx] of Object.entries(SITES)) {
+      const doc = await api(`${FS}/url/${site}`, { allow404: true }).catch(() => null);
+      const input = h('input', { type: 'text', value: doc ? fromDoc(doc).domain || '' : '' });
+      box.append(h('div', { class: 'card' }, h('div', { class: 'inline' }, h('label', {}, site, input),
+        h('button', { class: 'btn primary', onclick: async () => {
+          const d = input.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+          if (!rx.test(d)) return toast('Domaine invalide pour ce site', true);
+          try { await patch(`url/${site}`, { domain: V(d), updatedAt: V(Date.now()) }); toast('Adresse mise à jour'); }
+          catch (e) { toast(e.message, true); }
+        } }, 'Enregistrer'))));
+    }
+  })();
+  return box;
+};
+
+const TABS = [
+  { id: 'theme', label: 'Thème', render: themeTab },
+  { id: 'users', label: 'Comptes', render: usersTab, mod: true },
+  { id: 'images', label: 'Images signalées', render: imagesTab, mod: true },
+  { id: 'sites', label: 'Adresses des sites', render: sitesTab, mod: true }
+];
+
+const renderPanel = () => {
+  const tab = TABS.find(t => t.id === state.tab && (!t.mod || state.isMod)) || TABS[0];
+  state.tab = tab.id;
+  $('panel').replaceChildren(tab.render());
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.dataset.id === tab.id));
+};
+
+const showApp = () => {
+  $('loginView').hidden = true;
+  $('appView').hidden = false;
+  $('whoName').textContent = state.profile?.displayName || state.email || '';
+  const role = $('whoRole');
+  role.textContent = state.isMod ? 'Modérateur' : (state.profile?.plan === 'premium' ? 'Premium' : 'Gratuit');
+  role.className = 'pill' + (state.isMod || state.profile?.plan === 'premium' ? ' on' : '');
+  $('tabs').replaceChildren(...TABS.filter(t => !t.mod || state.isMod).map(t =>
+    h('button', { class: 'tab', role: 'tab', 'data-id': t.id, onclick: () => { state.tab = t.id; renderPanel(); } }, t.label)));
+  renderPanel();
+};
+
+const showLogin = () => {
+  $('appView').hidden = true;
+  $('loginView').hidden = false;
+};
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('loginError');
+  err.textContent = '';
+  try {
+    await login($('email').value.trim(), $('password').value);
+    await loadMe();
+    showApp();
+  } catch (ex) { err.textContent = ex.message; }
+});
+
+$('logout').addEventListener('click', () => {
+  localStorage.removeItem(SESSION_KEY);
+  Object.assign(state, { uid: '', token: '', refresh: '', isMod: false, profile: null, theme: Theme.sanitize({}) });
+  showLogin();
+});
+
+(async () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (!saved?.refresh) return showLogin();
+    state.refresh = saved.refresh;
+    await refreshToken();
+    await loadMe();
+    showApp();
+  } catch (e) { showLogin(); }
+})();

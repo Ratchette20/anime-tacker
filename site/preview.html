@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Aperçu</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true"></div>
+  <section class="screen main">
+    <header class="top">
+      <div class="top-title">
+        <h1><span class="brand-mark small" aria-hidden="true"></span>Anime Tracker</h1>
+        <p class="top-stats">2 animés, 37 épisodes vus</p>
+      </div>
+      <button class="avatar-btn" aria-label="Profil"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%238b6cff'/%3E%3Ctext x='20' y='27' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E" /></button>
+    </header>
+    <div class="tools">
+      <label class="search"><input type="search" placeholder="Rechercher un animé" /></label>
+      <label class="sort"><select><option>Récents</option></select></label>
+    </div>
+    <div class="seg">
+      <button class="seg-btn on">Tous</button><button class="seg-btn">En cours</button><button class="seg-btn">Terminés</button><button class="seg-btn">Films</button>
+    </div>
+    <main class="list">
+      <article class="row">
+        <img class="poster" src="images/placeholder.jpg" alt="" />
+        <div class="body">
+          <h2 class="name">Black Clover</h2>
+          <div class="sub">Saison 2</div>
+          <div class="chips"><img class="site-logo sm" src="images/anime-sama.jpg" alt="" /><button class="chip">VOSTFR <b>6</b></button></div>
+          <div class="chips"><img class="site-logo sm" src="images/voiranime.jpg" alt="" /><button class="chip">VF <b>4</b></button></div>
+          <div class="strip"><div class="strip-fill" style="width:46%"></div></div>
+          <div class="sub">il y a 2 h</div>
+        </div>
+        <div class="side">
+          <div class="big">6<small>sur 13</small></div>
+          <div class="actions"><button class="icon-btn flag">⚑</button><button class="icon-btn play"><svg viewBox="0 0 10 12" width="12" height="12"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg></button></div>
+        </div>
+      </article>
+      <article class="row">
+        <img class="poster" src="images/placeholder.jpg" alt="" />
+        <div class="body">
+          <h2 class="name">Overgeared</h2>
+          <div class="sub">Saison 1</div>
+          <div class="chips"><img class="site-logo sm" src="images/franime.jpg" alt="" /><button class="chip">VF <b>12</b></button></div>
+          <div class="strip done"><div class="strip-fill" style="width:100%"></div></div>
+          <div class="sub">hier</div>
+        </div>
+        <div class="side">
+          <div class="big">12<small>sur 12</small></div>
+          <div class="actions"><button class="icon-btn play"><svg viewBox="0 0 10 12" width="12" height="12"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg></button></div>
+        </div>
+      </article>
+      <div style="padding:14px 0"><button class="btn primary" style="width:100%">Exemple de bouton</button></div>
+    </main>
+  </section>
+  <script src="theme.js"></script>
+  <script>
+    window.addEventListener('message', e => {
+      if (e.origin === location.origin && e.data && e.data.theme) Theme.apply(e.data.theme, document.documentElement);
+    });
+    parent.postMessage({ ready: true }, location.origin);
+  </script>
+</body>
+</html>
