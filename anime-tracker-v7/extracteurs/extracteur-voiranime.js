@@ -39,6 +39,8 @@ const ExtractorVoiranime = (() => {
     const t = raw.trim();
     let m = t.match(/^(.+?)[\s:–-]+(?:saison|season)\s*(\d{1,2})$/i) || t.match(/^(.+?)\s+(\d{1,2})(?:st|nd|rd|th|e|ème)?\s+(?:saison|season)$/i);
     if (m) return { title: m[1].trim(), season: Number(m[2]) };
+    m = t.match(/^(.+?)\s+S(\d{1,2})$/i);
+    if (m) return { title: m[1].trim(), season: Number(m[2]) };
     m = t.match(/^(.+?)\s+(I{1,3}|IV|V|VI{0,3}|IX|X)$/);
     if (m && m[1].length > 2) return { title: m[1].trim(), season: ROMAN[m[2].toUpperCase()] || 1 };
     m = t.match(/^(.+?)\s+(\d{1,2})$/);
@@ -102,16 +104,22 @@ const ExtractorVoiranime = (() => {
 
     const parsed = parseText(activeText) || parseText(h1) || parseText(og) || parseText(docTitle) || parseSlug();
     if (!parsed) return null;
+    const crumb = [...document.querySelectorAll('.breadcrumb li a')].filter(a => /\/anime\//.test(a.getAttribute('href') || '')).pop();
+    const crumbTitle = crumb ? cleanTitle(crumb.textContent.replace(/\s+/g, ' ')) : '';
+    if (crumbTitle) parsed.title = crumbTitle;
+    const crumbText = crumb ? crumb.textContent : '';
 
     const { title, season: parsedSeason } = (() => {
       const s = splitSeason(parsed.title);
       return { title: s.title, season: s.season };
     })();
     const season = parsedSeason > 1 ? parsedSeason : (seasonFromTexts([slugText, h1, og]) || 1);
-    const lang = detectLang([activeText, h1, og, docTitle, slugText]);
+    const lang = detectLang([activeText, crumbText, h1, og, docTitle, slugText]);
 
-    const image = document.querySelector('meta[property="og:image"]')?.content
+    const domImage = document.querySelector('meta[property="og:image"]')?.content
       || document.querySelector('.summary_image img, .poster img, .thumb img')?.src || null;
+    let image = domImage && !Helpers.looksLikeLogo(domImage) ? domImage : null;
+    try { image = await JikanHelper.fetchCover(season > 1 ? `${title} ${season}` : title, image); } catch (e) {}
 
     return {
       title, image, episode: parsed.episode, season, lang,
