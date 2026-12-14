@@ -26,7 +26,7 @@ url/{site}                      anime-sama, voir-anime : domain (ex. "anime-sama
 
 1. Firebase Console, Authentication : activer Email/Mot de passe.
 2. Firestore Database : créer la base, puis coller `firestore.rules` dans l'onglet Règles et publier.
-3. Les documents `url/anime-sama` et `url/voir-anime` sont créés automatiquement par l'extension au premier lancement (`anime-sama.to` et `voir-anime.to`). Le bot les met ensuite à jour.
+3. Les documents `url/anime-sama` et `url/voir-anime` sont créés automatiquement par l'extension au premier lancement (`anime-sama.to` et `voiranime.cx`). Le bot les met ensuite à jour.
 4. Recharger l'extension. Les anciennes données `users_anime/{uid}/animes` sont lues une fois à la première synchronisation et copiées dans `user/{uid}/animes` (les règles fournies gardent la lecture de l'ancien chemin ; l'ancienne collection n'est pas supprimée).
 
 ## Rôles

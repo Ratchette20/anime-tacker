@@ -41,7 +41,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if site in ['anime-sama', 'voir-anime']
         && request.resource.data.domain is string
-        && request.resource.data.domain.matches(site + '\\.[a-z]{2,24}');
+        && request.resource.data.domain.matches(site == 'anime-sama' ? 'anime-sama\\.[a-z]{2,24}' : 'voir-?anime\\.[a-z]{2,24}');
     }
   }
 }

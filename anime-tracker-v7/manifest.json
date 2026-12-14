@@ -33,7 +33,9 @@
     "https://firestore.googleapis.com/*",
     "https://securetoken.googleapis.com/*",
     "https://www.omdbapi.com/*",
-    "https://api.jikan.moe/*"
+    "https://api.jikan.moe/*",
+    "https://*.voiranime.cx/*",
+    "https://voiranime.cx/*"
   ],
   "declarative_net_request": {
     "rule_resources": [
@@ -79,7 +81,9 @@
         "https://www.animationdigitalnetwork.fr/*",
         "https://animationdigitalnetwork.com/*",
         "https://www.crunchyroll.com/*",
-        "https://crunchyroll.com/*"
+        "https://crunchyroll.com/*",
+        "https://*.voiranime.cx/*",
+        "https://voiranime.cx/*"
       ],
       "js": [
         "utils/helpers.js",
@@ -117,7 +121,9 @@
         "https://www.animationdigitalnetwork.fr/*",
         "https://animationdigitalnetwork.com/*",
         "https://www.crunchyroll.com/*",
-        "https://crunchyroll.com/*"
+        "https://crunchyroll.com/*",
+        "https://*.voiranime.cx/*",
+        "https://voiranime.cx/*"
       ]
     }
   ]

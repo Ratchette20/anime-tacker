@@ -25,7 +25,7 @@
     "priority": 3,
     "action": { "type": "allow" },
     "condition": {
-      "regexFilter": "^https?:\\/\\/(www\\.)?voir-anime\\.to\\/.*$",
+      "regexFilter": "^https?:\\/\\/(www\\.)?voiranime\\.cx\\/.*$",
       "resourceTypes": ["main_frame"]
     }
   },
@@ -34,10 +34,10 @@
     "priority": 1,
     "action": {
       "type": "redirect",
-      "redirect": { "regexSubstitution": "https://voir-anime.to\\2" }
+      "redirect": { "regexSubstitution": "https://voiranime.cx\\2" }
     },
     "condition": {
-      "regexFilter": "^https?:\\/\\/(www\\.)?voir-anime\\.[^\\/]+(\\/.*)$",
+      "regexFilter": "^https?:\\/\\/(www\\.)?voir-?anime\\.[^\\/]+(\\/.*)$",
       "resourceTypes": ["main_frame"]
     }
   }

@@ -19,7 +19,8 @@ const IMG_CACHE_MS    = 10 * 60 * 1000;
 const IMG_REQUEST_MS  = 24 * 60 * 60 * 1000;
 const IMG_UPLOAD_MS   = 7 * 24 * 60 * 60 * 1000;
 const REDIRECT_SITES  = ['anime-sama', 'voir-anime'];
-const DEFAULT_DOMAINS = { 'anime-sama': 'anime-sama.to', 'voir-anime': 'voir-anime.to' };
+const DEFAULT_DOMAINS = { 'anime-sama': 'anime-sama.to', 'voir-anime': 'voiranime.cx' };
+const SITE_PREFIX     = { 'anime-sama': 'anime-sama', 'voir-anime': 'voir-?anime' };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const S = v => ({ stringValue: String(v ?? '') });
@@ -375,7 +376,7 @@ async function firebaseResetPassword(email) {
 
 const cleanDomain = (site, raw) => {
   const d = String(raw || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-  return new RegExp(`^${site}\\.[a-z]{2,24}$`).test(d) ? d : '';
+  return new RegExp(`^${SITE_PREFIX[site]}\\.[a-z]{2,24}$`).test(d) ? d : '';
 };
 
 async function loadDomains() {
@@ -422,7 +423,7 @@ async function refreshRedirect(domains) {
           condition: { regexFilter: `^https?:\\/\\/(www\\.)?${domain.replace(/\./g, '\\.')}(\\/.*)?$`, resourceTypes: ['main_frame'] } });
         addRules.push({ id: id++, priority: 8,
           action: { type: 'redirect', redirect: { regexSubstitution: `https://${domain}\\2` } },
-          condition: { regexFilter: `^https?:\\/\\/(www\\.)?${site}\\.[^\\/]+(\\/.*)$`, resourceTypes: ['main_frame'] } });
+          condition: { regexFilter: `^https?:\\/\\/(www\\.)?${SITE_PREFIX[site]}\\.[^\\/]+(\\/.*)$`, resourceTypes: ['main_frame'] } });
       }
     }
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing.map(r => r.id), addRules });

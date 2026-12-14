@@ -8,7 +8,7 @@ const ContentScript = (() => {
     const h = location.hostname.toLowerCase();
     if (h.includes('anime-sama'))              return ExtractorAnimeSama;
     if (h.includes('franime'))                 return ExtractorFranime;
-    if (h.includes('voir-anime'))              return ExtractorVoiranime;
+    if (/voir-?anime/.test(h))                 return ExtractorVoiranime;
     if (h.includes('animationdigitalnetwork')) return ExtractorADN;
     if (h.includes('crunchyroll'))             return ExtractorCrunchyroll;
     return null;
