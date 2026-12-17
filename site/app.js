@@ -101,7 +101,15 @@ const login = async (email, password) => {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true })
   });
   const d = await res.json();
-  if (!res.ok) throw new Error('Email ou mot de passe incorrect');
+  if (!res.ok) {
+    const code = String(d.error?.message || '');
+    if (/EMAIL_NOT_FOUND|INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/.test(code)) throw new Error('Email ou mot de passe incorrect pour ce projet Firebase');
+    if (/OPERATION_NOT_ALLOWED/.test(code)) throw new Error("La connexion par email n'est pas activée dans Firebase Authentication");
+    if (/TOO_MANY_ATTEMPTS/.test(code)) throw new Error('Trop de tentatives, réessaie dans quelques minutes');
+    if (/USER_DISABLED/.test(code)) throw new Error('Ce compte est désactivé');
+    if (/API key|API_KEY|referer|PERMISSION_DENIED/i.test(code + JSON.stringify(d.error || ''))) throw new Error('Clé API refusée : vérifie site/config.js et ses restrictions');
+    throw new Error(code || `Erreur ${res.status}`);
+  }
   Object.assign(state, { uid: d.localId, email: d.email, token: d.idToken, refresh: d.refreshToken, expires: Date.now() + Number(d.expiresIn || 3600) * 1000 });
   saveSession();
 };
@@ -454,7 +462,7 @@ $('loginForm').addEventListener('submit', async e => {
   const err = $('loginError');
   err.textContent = '';
   try {
-    await login($('email').value.trim(), $('password').value);
+    await login($('email').value.trim(), $('password').value.trim());
     await loadMe();
     showApp();
   } catch (ex) { err.textContent = ex.message; }
@@ -465,6 +473,8 @@ $('logout').addEventListener('click', () => {
   Object.assign(state, { uid: '', token: '', refresh: '', isMod: false, profile: null, theme: Theme.sanitize({}) });
   showLogin();
 });
+
+$('projectId').textContent = FIREBASE_CONFIG.projectId;
 
 (async () => {
   try {
