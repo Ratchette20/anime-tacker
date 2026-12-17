@@ -143,6 +143,113 @@ const enumField = key => {
 
 const withLabel = (text, el) => h('label', {}, text, el);
 
+const svgUri = svg => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+
+const TEMPLATES = {
+  play: [
+    { name: 'Disque', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="${a}"/><path d="M25 19l20 13-20 13z" fill="#fff"/></svg>` },
+    { name: 'Néon', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#10101a" stroke="${a}" stroke-width="4"/><path d="M26 20l19 12-19 12z" fill="${a}"/></svg>` },
+    { name: 'Étoile', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 3l8 18 20 2-15 13 5 20-18-10-18 10 5-20L4 23l20-2z" fill="${a}"/><path d="M27 24l14 8-14 8z" fill="#fff"/></svg>` },
+    { name: 'Carré', svg: (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="14" fill="url(#g)"/><path d="M26 20l19 12-19 12z" fill="#fff"/></svg>` }
+  ],
+  flag: [
+    { name: 'Drapeau', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 8v50" stroke="${a}" stroke-width="6" stroke-linecap="round"/><path d="M17 10h32l-8 12 8 12H17z" fill="${a}"/></svg>` },
+    { name: 'Alerte', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="${a}"/><rect x="29" y="16" width="6" height="22" rx="3" fill="#fff"/><circle cx="32" cy="46" r="4" fill="#fff"/></svg>` },
+    { name: 'Contour', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M16 56V8M16 10h32l-8 12 8 12H16" fill="none" stroke="${a}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>` }
+  ],
+  close: [
+    { name: 'Rond', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="${a}"/><path d="M22 22l20 20M42 22L22 42" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>` },
+    { name: 'Carré', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="10" fill="#1d1b29" stroke="${a}" stroke-width="4"/><path d="M22 22l20 20M42 22L22 42" stroke="${a}" stroke-width="6" stroke-linecap="round"/></svg>` },
+    { name: 'Simple', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 14l36 36M50 14L14 50" stroke="${a}" stroke-width="8" stroke-linecap="round"/></svg>` }
+  ],
+  avatar: [
+    { name: 'Dégradé', svg: (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><circle cx="32" cy="32" r="32" fill="url(#g)"/><circle cx="32" cy="25" r="10" fill="#fff" opacity=".9"/><path d="M12 56c3-14 13-18 20-18s17 4 20 18z" fill="#fff" opacity=".9"/></svg>` },
+    { name: 'Anneau', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#1d1b29" stroke="${a}" stroke-width="5"/><circle cx="32" cy="26" r="9" fill="${a}"/><path d="M14 52c3-12 12-15 18-15s15 3 18 15z" fill="${a}"/></svg>` },
+    { name: 'Étoile', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="${a}"/><path d="M32 12l6 14 15 1-11 10 4 15-14-8-14 8 4-15L11 27l15-1z" fill="#fff"/></svg>` }
+  ],
+  primary: [
+    { name: 'Dégradé', svg: (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="200" height="40" fill="url(#g)"/></svg>` },
+    { name: 'Rayures', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" height="40" fill="${a}"/><path d="M0 40L40 0h20L20 40zM60 40L100 0h20L80 40zM120 40L160 0h20l-40 40z" fill="#fff" opacity=".15"/></svg>` },
+    { name: 'Nuit', svg: (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" height="40" fill="#14122a"/><rect x="1" y="1" width="198" height="38" fill="none" stroke="${a}" stroke-width="2"/></svg>` }
+  ]
+};
+
+const SLOTS = [
+  { key: 'btnPlay', id: 'play', label: 'Bouton reprendre' },
+  { key: 'btnFlag', id: 'flag', label: 'Bouton signaler' },
+  { key: 'btnClose', id: 'close', label: 'Bouton fermer' },
+  { key: 'btnAvatar', id: 'avatar', label: 'Bouton profil' },
+  { key: 'btnPrimary', id: 'primary', label: 'Boutons principaux', wide: true }
+];
+
+const toDataUri = async (file, wide) => {
+  if (!file.type.startsWith('image/')) throw new Error("Ce fichier n'est pas une image");
+  if (file.type === 'image/svg+xml') {
+    const uri = svgUri(await file.text());
+    if (uri.length > 39000) throw new Error('Ce SVG est trop lourd');
+    return uri;
+  }
+  const bmp = await createImageBitmap(file);
+  for (const max of wide ? [400, 300, 200] : [128, 96, 64]) {
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const uri = c.toDataURL('image/webp', 0.9);
+    if (uri.length <= 39000) return uri;
+  }
+  throw new Error('Image trop détaillée, essaie une version plus simple');
+};
+
+const buttonCard = slot => {
+  const thumb = h('div', { class: 'thumb' + (slot.wide ? ' wide' : '') });
+  const paint = () => { thumb.style.backgroundImage = state.theme[slot.key] ? `url("${state.theme[slot.key]}")` : ''; };
+  const set = v => { state.theme[slot.key] = v; paint(); sendPreview(); };
+  const fromFile = async file => {
+    try { set(await toDataUri(file, slot.wide)); } catch (e) { toast(e.message, true); }
+  };
+  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  picker.addEventListener('change', () => { if (picker.files[0]) fromFile(picker.files[0]); picker.value = ''; });
+  const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': `Importer une image pour ${slot.label.toLowerCase()}` }, 'Glisse une image ici ou clique pour choisir');
+  drop.addEventListener('click', () => picker.click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } });
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    const link = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+    if (file) fromFile(file);
+    else if (Theme.imgOk(link.trim())) set(link.trim());
+    else toast("Dépose un fichier image ou un lien https", true);
+  });
+  const card = h('div', { class: 'bcard' });
+  card.addEventListener('paste', e => {
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); fromFile(file); }
+  });
+  const link = h('input', { type: 'url', placeholder: 'ou colle un lien https://…', value: state.theme[slot.key].startsWith('https://') ? state.theme[slot.key] : '' });
+  link.addEventListener('change', () => {
+    const v = link.value.trim();
+    if (!v) return set('');
+    if (!Theme.imgOk(v)) { toast('Lien invalide : il doit commencer par https://', true); link.value = ''; return; }
+    set(v);
+  });
+  const accent = () => state.theme.accent || '#ff5d8f';
+  const accent2 = () => state.theme.accent2 || accent();
+  const tpls = h('div', { class: 'tpls' }, TEMPLATES[slot.id].map(t => {
+    const uri = svgUri(t.svg(accent(), accent2()));
+    return h('button', { class: 'tpl' + (slot.wide ? ' wide' : ''), type: 'button', title: t.name, 'aria-label': `Modèle ${t.name}`,
+      onclick: () => { const u = svgUri(t.svg(accent(), accent2())); set(u); link.value = ''; } }, h('img', { src: uri, alt: '' }));
+  }));
+  const remove = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { set(''); link.value = ''; } }, 'Retirer');
+  card.append(h('header', {}, h('strong', {}, slot.label), thumb), drop, picker, link, h('div', {}, h('p', { class: 'hint' }, 'Modèles'), tpls), remove);
+  paint();
+  return card;
+};
+
 const themeActions = () => {
   const msg = h('p', { class: 'msg', role: 'status' });
   const save = h('button', { class: 'btn primary', disabled: !canEdit(), onclick: async () => {
@@ -192,6 +299,9 @@ const themeTab = () => {
         withLabel('Boutons', enumField('buttonStyle')),
         withLabel('Liste', enumField('density')),
         withLabel('Police', enumField('font')))),
+    h('div', { class: 'group' }, h('h3', {}, 'Boutons'),
+      h('p', { class: 'hint' }, "Remplace chaque bouton par ta propre image : génère-la avec une IA (fond transparent, format carré), enregistre-la, puis glisse-la dans la zone. Tu peux aussi coller une image ou un lien, ou partir d'un modèle."),
+      h('div', { class: 'btn-grid' }, SLOTS.map(buttonCard))),
     themeActions());
   return h('div', { class: 'theme-grid' }, form,
     h('div', { class: 'preview' }, frame, h('p', {}, "Aperçu en direct, identique au popup de l'extension.")));

@@ -1,6 +1,9 @@
 const Theme = (() => {
   const HEX = /^#[0-9a-f]{6}$/i;
   const IMG = /^https:\/\/[^\s"'()<>\\]{3,480}$/i;
+  const DATA = /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+\/=]{16,40000}$/;
+  const SLOTS = { btnPlay: 'imgPlay', btnFlag: 'imgFlag', btnClose: 'imgClose', btnAvatar: 'imgAvatar', btnPrimary: 'imgPrimary' };
+  const imgOk = v => typeof v === 'string' && (IMG.test(v) || DATA.test(v));
   const ENUMS = {
     radius:      ['square', 'soft', 'round', 'pill'],
     buttonStyle: ['solid', 'outline', 'soft', 'gradient'],
@@ -8,7 +11,7 @@ const Theme = (() => {
     font:        ['system', 'serif', 'rounded', 'mono']
   };
   const COLORS = ['accent', 'accent2', 'bg', 'surface', 'text'];
-  const DEFAULTS = { accent: '', accent2: '', bg: '', surface: '', text: '', bgImage: '', bgDim: 55, bgBlur: 0, radius: 'soft', buttonStyle: 'solid', density: 'comfy', font: 'system' };
+  const DEFAULTS = { accent: '', accent2: '', bg: '', surface: '', text: '', bgImage: '', btnPlay: '', btnFlag: '', btnClose: '', btnAvatar: '', btnPrimary: '', bgDim: 55, bgBlur: 0, radius: 'soft', buttonStyle: 'solid', density: 'comfy', font: 'system' };
   const KEYS = Object.keys(DEFAULTS);
 
   const clamp = (v, min, max, d) => {
@@ -21,6 +24,7 @@ const Theme = (() => {
     const out = { ...DEFAULTS };
     for (const k of COLORS) out[k] = HEX.test(r[k] || '') ? r[k].toLowerCase() : '';
     out.bgImage = IMG.test(r.bgImage || '') ? r.bgImage : '';
+    for (const k of Object.keys(SLOTS)) out[k] = imgOk(r[k]) ? r[k] : '';
     out.bgDim = clamp(r.bgDim, 0, 90, DEFAULTS.bgDim);
     out.bgBlur = clamp(r.bgBlur, 0, 20, DEFAULTS.bgBlur);
     for (const [k, list] of Object.entries(ENUMS)) out[k] = list.includes(r[k]) ? r[k] : DEFAULTS[k];
@@ -68,6 +72,11 @@ const Theme = (() => {
     set('--bg-image', t.bgImage ? `url("${t.bgImage}")` : '');
     set('--bg-dim', `${t.bgDim}%`);
     set('--bg-blur', `${t.bgBlur}px`);
+    for (const [k, attr] of Object.entries(SLOTS)) {
+      const name = attr.replace(/^img/, '').toLowerCase();
+      set(`--img-${name}`, t[k] ? `url("${t[k]}")` : '');
+      if (t[k]) root.dataset[attr] = '1'; else delete root.dataset[attr];
+    }
     root.dataset.btn = t.buttonStyle;
     root.dataset.radius = t.radius;
     root.dataset.density = t.density;
@@ -76,5 +85,5 @@ const Theme = (() => {
     else delete root.dataset.theme;
   };
 
-  return { sanitize, fromFields, toFields, apply, DEFAULTS, ENUMS, COLORS, KEYS };
+  return { sanitize, fromFields, toFields, apply, imgOk, DEFAULTS, ENUMS, COLORS, KEYS, SLOTS };
 })();

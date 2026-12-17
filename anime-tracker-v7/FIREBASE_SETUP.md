@@ -74,3 +74,7 @@ user/{uid}.theme                accent, accent2, bg, surface, text (#rrggbb), bg
 - Un compte premium peut modifier son propre `theme` (champs limités à la liste ci-dessus par les règles). Un compte gratuit ne peut rien modifier.
 - Le thème est appliqué dans l'extension uniquement si `plan == "premium"`. Le popup le relit à l'ouverture puis toutes les minutes.
 - Le mini site de test est dans le dossier `site/` (fichiers statiques, à héberger n'importe où, par exemple GitHub Pages). Ses clés sont dans `site/config.js`. `site/styles.css` et `site/theme.js` sont des copies de `utils/theme.js` et `styles.css` de l'extension : les recopier après toute modification.
+
+## Images de boutons
+
+`user/{uid}.theme` accepte aussi `btnPlay`, `btnFlag`, `btnClose`, `btnAvatar` et `btnPrimary` : un lien https ou une image encodée (`data:image/...;base64,`, moins de 40 000 caractères). Le site réduit automatiquement les images importées (128 px, 400 px pour les boutons larges) et les enregistre dans le document du compte.
