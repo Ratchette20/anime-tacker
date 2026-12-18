@@ -6,3 +6,4 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "12245205507",
   appId:             "1:12245205507:web:bf72b5c146c857e20c8436"
 };
+const IMAGE_HOSTING = { cloudName: "", uploadPreset: "" };

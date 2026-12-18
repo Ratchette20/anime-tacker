@@ -231,6 +231,18 @@ const toDataUri = async (file, { wide = false, bg = false } = {}) => {
   throw new Error('Image trop lourde ou trop détaillée, essaie une version plus simple');
 };
 
+const hostImage = async (dataUri, opts) => {
+  const cfg = typeof IMAGE_HOSTING !== 'undefined' ? IMAGE_HOSTING : null;
+  if (!cfg || !cfg.cloudName || !cfg.uploadPreset || dataUri.startsWith('data:image/svg')) return dataUri;
+  const body = new FormData();
+  body.append('file', dataUri);
+  body.append('upload_preset', cfg.uploadPreset);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/image/upload`, { method: 'POST', body });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.secure_url) throw new Error(`Hébergement d'image : ${json.error?.message || res.status}`);
+  return json.secure_url;
+};
+
 const testImage = src => new Promise(resolve => {
   const i = new Image();
   i.onload = () => resolve(true);
@@ -276,7 +288,7 @@ const buttonCard = slot => {
   const set = v => { state.theme[slot.key] = v; paint(); sendPreview(); };
   const link = linkInput(state.theme[slot.key].startsWith('https://') ? state.theme[slot.key] : '', v => set(v));
   const fromFile = async file => {
-    try { set(await toDataUri(file, { wide: slot.wide })); link.value = ''; } catch (e) { toast(e.message, true); }
+    try { set(await hostImage(await toDataUri(file, { wide: slot.wide }))); link.value = ''; } catch (e) { toast(e.message, true); }
   };
   const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
   const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': `Importer une image pour ${slot.label.toLowerCase()}` }, 'Glisse une image ici ou clique pour choisir');
@@ -306,9 +318,9 @@ const bgPicker = () => {
   const link = linkInput(state.theme.bgImage.startsWith('https://') ? state.theme.bgImage : '', set);
   const fromFile = async file => {
     try {
-      const uri = await toDataUri(file, { bg: true });
+      const uri = await hostImage(await toDataUri(file, { bg: true }));
       set(uri); link.value = '';
-      toast(`Image importée (${Math.round(uri.length / 1024)} Ko)`);
+      toast(uri.startsWith('data:') ? `Image importée (${Math.round(uri.length / 1024)} Ko)` : 'Image hébergée, seul le lien est enregistré');
     } catch (e) { toast(e.message, true); }
   };
   const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
