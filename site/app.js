@@ -190,36 +190,54 @@ const SLOTS = [
   { key: 'btnPrimary', id: 'primary', label: 'Boutons principaux', wide: true }
 ];
 
-const toDataUri = async (file, wide) => {
-  if (!file.type.startsWith('image/')) throw new Error("Ce fichier n'est pas une image");
-  if (file.type === 'image/svg+xml') {
+const loadBitmap = async file => {
+  try { return await createImageBitmap(file); } catch (e) {}
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return { source: img, width: img.naturalWidth || 840, height: img.naturalHeight || 840 };
+  } catch (e) { throw new Error("Impossible de lire cette image (format non pris en charge par ton navigateur)"); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+};
+
+const toDataUri = async (file, { wide = false, bg = false } = {}) => {
+  const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|svg|ico|tiff?)$/i.test(file.name || '');
+  if (!isImage) throw new Error("Ce fichier n'est pas une image");
+  const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+  if (isSvg && !bg) {
     const uri = svgUri(await file.text());
     if (uri.length > 39000) throw new Error('Ce SVG est trop lourd');
     return uri;
   }
-  const bmp = await createImageBitmap(file);
-  for (const max of wide ? [400, 300, 200] : [128, 96, 64]) {
-    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * scale));
-    c.height = Math.max(1, Math.round(bmp.height * scale));
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const uri = c.toDataURL('image/webp', 0.9);
-    if (uri.length <= 39000) return uri;
+  const bmp = await loadBitmap(file);
+  const limit = bg ? 440000 : 39000;
+  const sizes = bg ? [840, 720, 600, 480, 360] : (wide ? [400, 300, 200] : [128, 96, 64]);
+  const qualities = bg ? [0.85, 0.72, 0.58] : [0.9];
+  for (const max of sizes) {
+    for (const q of qualities) {
+      const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * scale));
+      c.height = Math.max(1, Math.round(bmp.height * scale));
+      c.getContext('2d').drawImage(bmp.source || bmp, 0, 0, c.width, c.height);
+      const uri = c.toDataURL('image/webp', q);
+      if (uri.length <= limit) return uri;
+    }
   }
-  throw new Error('Image trop détaillée, essaie une version plus simple');
+  throw new Error('Image trop lourde ou trop détaillée, essaie une version plus simple');
 };
 
-const buttonCard = slot => {
-  const thumb = h('div', { class: 'thumb' + (slot.wide ? ' wide' : '') });
-  const paint = () => { thumb.style.backgroundImage = state.theme[slot.key] ? `url("${state.theme[slot.key]}")` : ''; };
-  const set = v => { state.theme[slot.key] = v; paint(); sendPreview(); };
-  const fromFile = async file => {
-    try { set(await toDataUri(file, slot.wide)); } catch (e) { toast(e.message, true); }
-  };
-  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  picker.addEventListener('change', () => { if (picker.files[0]) fromFile(picker.files[0]); picker.value = ''; });
-  const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': `Importer une image pour ${slot.label.toLowerCase()}` }, 'Glisse une image ici ou clique pour choisir');
+const testImage = src => new Promise(resolve => {
+  const i = new Image();
+  i.onload = () => resolve(true);
+  i.onerror = () => resolve(false);
+  i.src = src;
+});
+
+const wireDrop = (drop, picker, onFile, onLink) => {
+  picker.addEventListener('change', () => { if (picker.files[0]) onFile(picker.files[0]); picker.value = ''; });
   drop.addEventListener('click', () => picker.click());
   drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } });
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -228,22 +246,43 @@ const buttonCard = slot => {
     e.preventDefault();
     drop.classList.remove('over');
     const file = e.dataTransfer.files[0];
-    const link = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-    if (file) fromFile(file);
-    else if (Theme.imgOk(link.trim())) set(link.trim());
-    else toast("Dépose un fichier image ou un lien https", true);
+    const text = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim();
+    if (file) onFile(file);
+    else if (text.startsWith('https://')) onLink(text);
+    else toast('Dépose un fichier image ou un lien https', true);
   });
+};
+
+const linkInput = (initial, apply) => {
+  const input = h('input', { type: 'url', placeholder: 'ou colle un lien https://…', value: initial });
+  let timer;
+  const run = async () => {
+    const v = input.value.trim();
+    if (!v) return apply('');
+    if (!Theme.imgOk(v) && !Theme.sanitize({ bgImage: v }).bgImage) { toast('Lien invalide : il doit commencer par https://', true); return; }
+    if (!(await testImage(v))) { toast("Impossible de charger cette image : lien invalide ou bloqué par le site d'origine", true); return; }
+    apply(v);
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 700); });
+  input.addEventListener('change', run);
+  return input;
+};
+
+const buttonCard = slot => {
+  const thumb = h('div', { class: 'thumb' + (slot.wide ? ' wide' : '') });
+  const paint = () => { thumb.style.backgroundImage = state.theme[slot.key] ? `url("${state.theme[slot.key]}")` : ''; };
+  const set = v => { state.theme[slot.key] = v; paint(); sendPreview(); };
+  const link = linkInput(state.theme[slot.key].startsWith('https://') ? state.theme[slot.key] : '', v => set(v));
+  const fromFile = async file => {
+    try { set(await toDataUri(file, { wide: slot.wide })); link.value = ''; } catch (e) { toast(e.message, true); }
+  };
+  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': `Importer une image pour ${slot.label.toLowerCase()}` }, 'Glisse une image ici ou clique pour choisir');
+  wireDrop(drop, picker, fromFile, v => { link.value = v; link.dispatchEvent(new Event('change')); });
   const card = h('div', { class: 'bcard' });
   card.addEventListener('paste', e => {
     const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
     if (file) { e.preventDefault(); fromFile(file); }
-  });
-  const link = h('input', { type: 'url', placeholder: 'ou colle un lien https://…', value: state.theme[slot.key].startsWith('https://') ? state.theme[slot.key] : '' });
-  link.addEventListener('change', () => {
-    const v = link.value.trim();
-    if (!v) return set('');
-    if (!Theme.imgOk(v)) { toast('Lien invalide : il doit commencer par https://', true); link.value = ''; return; }
-    set(v);
   });
   const accent = () => state.theme.accent || '#ff5d8f';
   const accent2 = () => state.theme.accent2 || accent();
@@ -254,6 +293,32 @@ const buttonCard = slot => {
   }));
   const remove = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { set(''); link.value = ''; } }, 'Retirer');
   card.append(h('header', {}, h('strong', {}, slot.label), thumb), drop, picker, link, h('div', {}, h('p', { class: 'hint' }, 'Modèles'), tpls), remove);
+  paint();
+  return card;
+};
+
+const bgPicker = () => {
+  const thumb = h('div', { class: 'thumb wide' });
+  const paint = () => { thumb.style.backgroundImage = state.theme.bgImage ? `url("${state.theme.bgImage}")` : ''; thumb.style.backgroundSize = 'cover'; };
+  const set = v => { state.theme.bgImage = v; paint(); sendPreview(); };
+  const link = linkInput(state.theme.bgImage.startsWith('https://') ? state.theme.bgImage : '', set);
+  const fromFile = async file => {
+    try {
+      const uri = await toDataUri(file, { bg: true });
+      set(uri); link.value = '';
+      toast(`Image importée (${Math.round(uri.length / 1024)} Ko)`);
+    } catch (e) { toast(e.message, true); }
+  };
+  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': "Importer une image de fond" }, 'Glisse une image de fond ici ou clique pour choisir (PNG, JPG, WebP, GIF, AVIF, BMP, SVG…)');
+  wireDrop(drop, picker, fromFile, v => { link.value = v; link.dispatchEvent(new Event('change')); });
+  const card = h('div', { class: 'bcard' });
+  card.addEventListener('paste', e => {
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); fromFile(file); }
+  });
+  const remove = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { set(''); link.value = ''; } }, 'Retirer');
+  card.append(h('header', {}, h('strong', {}, "Image de fond"), thumb), drop, picker, link, remove);
   paint();
   return card;
 };
@@ -291,15 +356,7 @@ const themeTab = () => {
         colorField('surface', 'Surfaces', '#201d2b'),
         colorField('text', 'Texte', '#ece9f5'))),
     h('div', { class: 'group' }, h('h3', {}, 'Image de fond'),
-      (() => {
-        const url = h('input', { type: 'url', placeholder: 'https://…', value: state.theme.bgImage });
-        url.addEventListener('change', () => {
-          const ok = !url.value || Theme.sanitize({ bgImage: url.value }).bgImage;
-          if (!ok) { toast('Lien invalide : il doit commencer par https://', true); url.value = state.theme.bgImage; return; }
-          state.theme.bgImage = url.value; sendPreview();
-        });
-        return withLabel('Lien de l’image (https)', url);
-      })(),
+      bgPicker(),
       h('div', { class: 'fields' }, rangeField('bgDim', 'Assombrir le fond (%)', 0, 90), rangeField('bgBlur', 'Flou (px)', 0, 20))),
     h('div', { class: 'group' }, h('h3', {}, 'Forme'),
       h('div', { class: 'fields' },

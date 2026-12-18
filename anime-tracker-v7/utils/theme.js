@@ -3,6 +3,8 @@ const Theme = (() => {
   const IMG = /^https:\/\/[^\s"'()<>\\]{3,480}$/i;
   const DATA = /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+\/=]{16,40000}$/;
   const SLOTS = { btnPlay: 'imgPlay', btnFlag: 'imgFlag', btnClose: 'imgClose', btnAvatar: 'imgAvatar', btnPrimary: 'imgPrimary' };
+  const DATA_BG = /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+\/=]{16,450000}$/;
+  const bgOk = v => typeof v === 'string' && (IMG.test(v) || DATA_BG.test(v));
   const imgOk = v => typeof v === 'string' && (IMG.test(v) || DATA.test(v));
   const ENUMS = {
     radius:      ['square', 'soft', 'round', 'pill'],
@@ -23,7 +25,7 @@ const Theme = (() => {
     const r = raw && typeof raw === 'object' ? raw : {};
     const out = { ...DEFAULTS };
     for (const k of COLORS) out[k] = HEX.test(r[k] || '') ? r[k].toLowerCase() : '';
-    out.bgImage = IMG.test(r.bgImage || '') ? r.bgImage : '';
+    out.bgImage = bgOk(r.bgImage) ? r.bgImage : '';
     for (const k of Object.keys(SLOTS)) out[k] = imgOk(r[k]) ? r[k] : '';
     out.bgDim = clamp(r.bgDim, 0, 90, DEFAULTS.bgDim);
     out.bgBlur = clamp(r.bgBlur, 0, 20, DEFAULTS.bgBlur);

@@ -14,10 +14,14 @@ service cloud.firestore {
       return !(k in t) || (t[k] is string && t[k].size() < 40000);
     }
 
+    function bgOk(t) {
+      return !('bgImage' in t) || (t.bgImage is string && t.bgImage.size() < 450000);
+    }
+
     function validTheme(t) {
       return t is map
         && t.keys().hasOnly(['accent', 'accent2', 'bg', 'surface', 'text', 'bgImage', 'bgDim', 'bgBlur', 'radius', 'buttonStyle', 'density', 'font', 'btnPlay', 'btnFlag', 'btnClose', 'btnAvatar', 'btnPrimary'])
-        && imgOk(t, 'bgImage') && imgOk(t, 'btnPlay') && imgOk(t, 'btnFlag') && imgOk(t, 'btnClose') && imgOk(t, 'btnAvatar') && imgOk(t, 'btnPrimary');
+        && bgOk(t) && imgOk(t, 'btnPlay') && imgOk(t, 'btnFlag') && imgOk(t, 'btnClose') && imgOk(t, 'btnAvatar') && imgOk(t, 'btnPrimary');
     }
 
     match /moderators/{uid} {
