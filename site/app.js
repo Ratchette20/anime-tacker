@@ -124,9 +124,11 @@ const loadMe = async () => {
 
 const canEdit = () => state.isMod || state.profile?.plan === 'premium';
 
+window.addEventListener('message', e => { if (e.data && e.data.ready) sendPreview(); });
+
 const sendPreview = () => {
   const f = $('pv');
-  if (f && f.contentWindow) f.contentWindow.postMessage({ theme: state.theme }, location.origin);
+  if (f && f.contentWindow) f.contentWindow.postMessage({ theme: state.theme }, '*');
 };
 
 const colorField = (key, label, fallback) => {

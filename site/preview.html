@@ -58,9 +58,9 @@
   <script src="theme.js"></script>
   <script>
     window.addEventListener('message', e => {
-      if (e.origin === location.origin && e.data && e.data.theme) Theme.apply(e.data.theme, document.documentElement);
+      if (e.source === parent && e.data && e.data.theme) Theme.apply(e.data.theme, document.documentElement);
     });
-    parent.postMessage({ ready: true }, location.origin);
+    parent.postMessage({ ready: true }, '*');
   </script>
 </body>
 </html>
