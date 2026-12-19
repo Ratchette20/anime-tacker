@@ -215,6 +215,8 @@ const toDataUri = async (file, { wide = false, bg = false } = {}) => {
   }
   const bmp = await loadBitmap(file);
   const limit = bg ? 440000 : 39000;
+  const cfg = typeof IMAGE_HOSTING !== 'undefined' ? IMAGE_HOSTING : null;
+  const hosted = !!(cfg && cfg.cloudName && cfg.uploadPreset);
   const sizes = bg ? [840, 720, 600, 480, 360] : (wide ? [400, 300, 200] : [128, 96, 64]);
   const qualities = bg ? [0.85, 0.72, 0.58] : [0.9];
   for (const max of sizes) {
@@ -228,12 +230,20 @@ const toDataUri = async (file, { wide = false, bg = false } = {}) => {
       if (uri.length <= limit) return uri;
     }
   }
+  if (hosted) {
+    const scale = Math.min(1, (bg ? 1600 : 512) / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp.source || bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/webp', 0.85);
+  }
   throw new Error('Image trop lourde ou trop détaillée, essaie une version plus simple');
 };
 
-const hostImage = async (dataUri, opts) => {
+const hostImage = async (dataUri, limit) => {
   const cfg = typeof IMAGE_HOSTING !== 'undefined' ? IMAGE_HOSTING : null;
-  if (!cfg || !cfg.cloudName || !cfg.uploadPreset || dataUri.startsWith('data:image/svg')) return dataUri;
+  if (!cfg || !cfg.cloudName || !cfg.uploadPreset || dataUri.length <= limit) return dataUri;
   const body = new FormData();
   body.append('file', dataUri);
   body.append('upload_preset', cfg.uploadPreset);
@@ -288,7 +298,7 @@ const buttonCard = slot => {
   const set = v => { state.theme[slot.key] = v; paint(); sendPreview(); };
   const link = linkInput(state.theme[slot.key].startsWith('https://') ? state.theme[slot.key] : '', v => set(v));
   const fromFile = async file => {
-    try { set(await hostImage(await toDataUri(file, { wide: slot.wide }))); link.value = ''; } catch (e) { toast(e.message, true); }
+    try { set(await hostImage(await toDataUri(file, { wide: slot.wide }), 39000)); link.value = ''; } catch (e) { toast(e.message, true); }
   };
   const picker = h('input', { type: 'file', accept: 'image/*', hidden: true });
   const drop = h('div', { class: 'drop', tabindex: 0, role: 'button', 'aria-label': `Importer une image pour ${slot.label.toLowerCase()}` }, 'Glisse une image ici ou clique pour choisir');
@@ -318,7 +328,7 @@ const bgPicker = () => {
   const link = linkInput(state.theme.bgImage.startsWith('https://') ? state.theme.bgImage : '', set);
   const fromFile = async file => {
     try {
-      const uri = await hostImage(await toDataUri(file, { bg: true }));
+      const uri = await hostImage(await toDataUri(file, { bg: true }), 440000);
       set(uri); link.value = '';
       toast(uri.startsWith('data:') ? `Image importée (${Math.round(uri.length / 1024)} Ko)` : 'Image hébergée, seul le lien est enregistré');
     } catch (e) { toast(e.message, true); }

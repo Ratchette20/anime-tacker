@@ -9,4 +9,4 @@ Pour enregistrer un thème : `plan` = `premium` sur `user/{uid}`, ou document `m
 1. Crée un compte gratuit sur cloudinary.com, note le **Cloud name**.
 2. Settings → Upload → Upload presets → Add : Signing Mode = **Unsigned**, nom au choix.
 3. Dans `site/config.js` : `IMAGE_HOSTING = { cloudName: "…", uploadPreset: "…" }`.
-Les images importées sont alors hébergées là-bas et Firestore ne garde que le lien.
+Les images qui rentrent dans la limite (450 Ko fond, 40 Ko boutons) restent dans Firestore ; seules les plus lourdes partent chez Cloudinary (le lien seul est enregistré).
