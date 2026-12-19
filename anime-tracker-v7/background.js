@@ -874,6 +874,31 @@ chrome.alarms.onAlarm.addListener(a => {
   if (a.name === 'periodic') refreshAll();
   else if (a.name === 'images') pollImages();
 });
+const redirectTarget = async rawUrl => {
+  let u;
+  try { u = new URL(rawUrl); } catch (e) { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.replace(/^www\./, '');
+  const { urlRedirectEnabled } = await getLocal('urlRedirectEnabled');
+  if (urlRedirectEnabled === false) return null;
+  for (const site of REDIRECT_SITES) {
+    if (!new RegExp(`^${SITE_PREFIX[site]}\\.[a-z]{2,24}$`).test(host)) continue;
+    const domains = await loadDomains() || await fetchUrlSite() || DEFAULT_DOMAINS;
+    const target = domains[site] || DEFAULT_DOMAINS[site];
+    if (!target || host === target) return null;
+    return `https://${target}${u.pathname}${u.search}${u.hash}`;
+  }
+  return null;
+};
+
+const redirectTab = async (tabId, url) => {
+  const target = await redirectTarget(url);
+  if (target) chrome.tabs.update(tabId, { url: target }).catch(() => {});
+};
+
+chrome.webNavigation.onBeforeNavigate.addListener(d => { if (d.frameId === 0) redirectTab(d.tabId, d.url); });
+chrome.webNavigation.onErrorOccurred.addListener(d => { if (d.frameId === 0) redirectTab(d.tabId, d.url); });
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.urlRedirectEnabled) loadDomains().then(refreshRedirect);
 });
