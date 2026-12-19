@@ -94,6 +94,7 @@
         "extracteurs/extracteur-voiranime.js",
         "extracteurs/extracteur-crunchyroll.js",
         "extracteurs/extracteur-adn.js",
+        "utils/theme.js",
         "modules/resume-notice.js",
         "content_script.js"
       ],

@@ -94,3 +94,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); border-color: tran
 input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 6px; padding: 0; border: 0; border-radius: 999px; background: var(--surface-2); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: pointer; }
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); cursor: pointer; }
+
+.order { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.order li { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.corners, .views { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

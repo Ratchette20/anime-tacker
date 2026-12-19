@@ -238,3 +238,13 @@ html[data-img-avatar] .avatar-btn { background: var(--img-avatar) center / cover
 html[data-img-avatar] .avatar-btn img { opacity: 0; }
 html[data-img-primary] .btn.primary { background: var(--img-primary) center / 100% 100% no-repeat; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .65); box-shadow: none; }
 html[data-img-play] .icon-btn.play:hover, html[data-img-primary] .btn.primary:hover:not(:disabled) { filter: brightness(1.12); }
+
+.top { order: var(--o-top, 0); }
+.tools { order: var(--o-tools, 1); }
+.seg { order: var(--o-seg, 2); }
+.list { order: var(--o-list, 3); }
+.foot { order: var(--o-foot, 4); }
+.grp { display: flex; flex-direction: column; gap: 12px; }
+.grp[data-grp="stats"] { order: var(--o-stats, 1); }
+.grp[data-grp="settings"] { order: var(--o-settings, 2); }
+.grp[data-grp="accounts"] { order: var(--o-accounts, 3); }

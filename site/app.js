@@ -124,11 +124,17 @@ const loadMe = async () => {
 
 const canEdit = () => state.isMod || state.profile?.plan === 'premium';
 
-window.addEventListener('message', e => { if (e.data && e.data.ready) sendPreview(); });
+window.addEventListener('message', e => {
+  if (!e.data) return;
+  if (e.data.ready) sendPreview();
+  if (e.data.layout) { Object.assign(state.theme, e.data.layout); sendPreview(); refreshLayout(); }
+});
+
+let refreshLayout = () => {};
 
 const sendPreview = () => {
   const f = $('pv');
-  if (f && f.contentWindow) f.contentWindow.postMessage({ theme: state.theme }, '*');
+  if (f && f.contentWindow) { f.contentWindow.postMessage({ theme: state.theme }, '*'); f.contentWindow.postMessage({ view: state.view || 'main' }, '*'); }
 };
 
 const colorField = (key, label, fallback) => {
@@ -359,8 +365,52 @@ const themeActions = () => {
   return h('div', { class: 'actions' }, save, reset, msg);
 };
 
+const BLOCK_LABELS = { top: 'En-tête et logo', tools: 'Recherche et tri', seg: 'Filtres', list: 'Liste des animés', foot: 'Lien du site', stats: 'Statistiques', settings: 'Réglages', accounts: 'Comptes' };
+const POS_LABELS = { tl: 'Haut gauche', tr: 'Haut droite', bl: 'Bas gauche', br: 'Bas droite' };
+
+const orderList = key => {
+  const ul = h('ul', { class: 'order' });
+  const move = (i, d) => {
+    const ids = state.theme[key].split(',');
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    state.theme[key] = ids.join(',');
+    sendPreview(); refreshLayout();
+  };
+  const draw = () => ul.replaceChildren(...state.theme[key].split(',').map((id, i, all) => h('li', {},
+    h('span', {}, BLOCK_LABELS[id]),
+    h('span', { class: 'btns' },
+      h('button', { class: 'btn ghost sm', type: 'button', disabled: i === 0, 'aria-label': 'Monter', onclick: () => move(i, -1) }, '↑'),
+      h('button', { class: 'btn ghost sm', type: 'button', disabled: i === all.length - 1, 'aria-label': 'Descendre', onclick: () => move(i, 1) }, '↓')))));
+  draw();
+  ul.redraw = draw;
+  return ul;
+};
+
+const layoutGroup = () => {
+  const main = orderList('layoutMain');
+  const sets = orderList('layoutSettings');
+  const pos = h('div', { class: 'corners' });
+  const drawPos = () => pos.replaceChildren(...Object.entries(POS_LABELS).map(([k, label]) =>
+    h('button', { class: 'btn sm ' + (state.theme.noticePos === k ? '' : 'ghost'), type: 'button', onclick: () => { state.theme.noticePos = k; sendPreview(); refreshLayout(); } }, label)));
+  drawPos();
+  refreshLayout = () => { main.redraw(); sets.redraw(); drawPos(); };
+  return h('div', { class: 'group' }, h('h3', {}, 'Disposition'),
+    h('p', { class: 'hint' }, "Dans l'aperçu, glisse directement les blocs pour les déplacer : la recherche peut passer en bas, la liste en haut… Pour le rappel d'épisode, glisse la pop-up dans un coin. Les flèches font la même chose."),
+    h('p', { class: 'hint' }, 'Écran principal'), main,
+    h('p', { class: 'hint' }, 'Réglages'), sets,
+    h('p', { class: 'hint' }, "Position du rappel d'épisode"), pos);
+};
+
 const themeTab = () => {
+  state.view = 'main';
   const frame = h('iframe', { id: 'pv', src: 'preview.html', title: "Aperçu de l'extension" });
+  const VIEWS = { main: 'Liste', settings: 'Réglages', notice: 'Rappel d\'épisode' };
+  const views = h('div', { class: 'views' });
+  const drawViews = () => views.replaceChildren(...Object.entries(VIEWS).map(([k, label]) =>
+    h('button', { class: 'btn sm ' + (state.view === k ? '' : 'ghost'), type: 'button', onclick: () => { state.view = k; sendPreview(); drawViews(); } }, label)));
+  drawViews();
   frame.addEventListener('load', sendPreview);
   const notice = !state.profile
     ? h('p', { class: 'notice' }, "Ce compte n'a pas encore de profil. Ouvre l'extension une fois connecté avec ce compte pour le créer.")
@@ -388,12 +438,13 @@ const themeTab = () => {
         withLabel('Boutons', enumField('buttonStyle')),
         withLabel('Liste', enumField('density')),
         withLabel('Police', enumField('font')))),
+    layoutGroup(),
     h('div', { class: 'group' }, h('h3', {}, 'Boutons'),
       h('p', { class: 'hint' }, "Remplace chaque bouton par ta propre image : génère-la avec une IA (fond transparent, format carré), enregistre-la, puis glisse-la dans la zone. Tu peux aussi coller une image ou un lien, ou partir d'un modèle."),
       h('div', { class: 'btn-grid' }, SLOTS.map(buttonCard))),
     themeActions());
   return h('div', { class: 'theme-grid' }, form,
-    h('div', { class: 'preview' }, frame, h('p', {}, "Aperçu en direct, identique au popup de l'extension.")));
+    h('div', { class: 'preview' }, views, frame, h('p', {}, "Aperçu en direct. Glisse les blocs pour les réorganiser. Le bouton principal et le bouton fermer montrent le style de tous les boutons de l'extension.")));
 };
 
 const planPill = p => h('span', { class: 'pill' + (p === 'premium' ? ' on' : '') }, p === 'premium' ? 'Premium' : 'Gratuit');

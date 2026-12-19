@@ -63,7 +63,7 @@
   </section>
 
   <section id="mainScreen" class="screen main" hidden>
-    <header class="top">
+    <header class="top" data-block="top">
       <div class="top-title">
         <h1><span class="brand-mark small" aria-hidden="true"></span>Anime Tracker</h1>
         <p id="headStats" class="top-stats"></p>
@@ -71,7 +71,7 @@
       <button id="profileCircle" class="avatar-btn" aria-label="Ouvrir le profil"><img id="profileImg" alt="" /></button>
     </header>
 
-    <div class="tools">
+    <div class="tools" data-block="tools">
       <label class="search"><span class="sr-only">Rechercher</span><input id="search" type="search" placeholder="Rechercher un animé" autocomplete="off" /></label>
       <label class="sort"><span class="sr-only">Trier</span>
         <select id="sort">
@@ -84,16 +84,16 @@
       </label>
     </div>
 
-    <div id="filters" class="seg" role="tablist" aria-label="Filtrer">
+    <div id="filters" data-block="seg" class="seg" role="tablist" aria-label="Filtrer">
       <button class="seg-btn on" data-filter="all" role="tab" aria-selected="true">Tous</button>
       <button class="seg-btn" data-filter="ongoing" role="tab" aria-selected="false">En cours</button>
       <button class="seg-btn" data-filter="done" role="tab" aria-selected="false">Terminés</button>
       <button class="seg-btn" data-filter="film" role="tab" aria-selected="false">Films</button>
     </div>
 
-    <main id="list" class="list"></main>
+    <main id="list" data-block="list" class="list"></main>
 
-    <footer class="foot"><button id="siteBtn" class="link">Ouvrir le site Track My Anime</button></footer>
+    <footer class="foot" data-block="foot"><button id="siteBtn" class="link">Ouvrir le site Track My Anime</button></footer>
   </section>
 
   <div id="profileModal" class="modal" hidden>
@@ -107,11 +107,14 @@
           <p class="badges"><span id="planBadge" class="badge">Gratuit</span><span id="memberSince" class="muted"></span></p>
         </div>
       </div>
+      <div class="grp" data-grp="stats">
       <dl class="stats">
         <div><dd id="statAnimes">0</dd><dt>animés</dt></div>
         <div><dd id="statEpisodes">0</dd><dt>épisodes vus</dt></div>
       </dl>
+      </div>
 
+      <div class="grp" data-grp="settings">
       <h3 class="sheet-title">Réglages</h3>
       <div class="setting">
         <div><strong>Redirection automatique</strong><span>Ouvre toujours l'adresse à jour d'Anime-Sama et de Voir-Anime.</span></div>
@@ -122,10 +125,14 @@
         <label class="switch"><input type="checkbox" id="settingResumeNotice" /><span></span></label>
       </div>
 
+      </div>
+
+      <div class="grp" data-grp="accounts">
       <h3 class="sheet-title">Comptes</h3>
       <div id="profileAccountsList" class="account-list"></div>
       <button id="profileAddAccountBtn" class="btn ghost">Ajouter un compte</button>
       <button id="profileDisconnectBtn" class="btn danger">Se déconnecter</button>
+      </div>
     </div>
   </div>
 

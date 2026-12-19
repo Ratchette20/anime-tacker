@@ -33,7 +33,11 @@ const ContentScript = (() => {
     try {
       const { resumeNoticeEnabled } = await chrome.storage.local.get('resumeNoticeEnabled');
       if (resumeNoticeEnabled === false) return;
-      ResumeNotice.show({ episode: resume.episode, season: resume.season, lang: resume.lang, current: data.episode == null ? null : Number(data.episode) });
+      const { currentUser } = await chrome.storage.local.get('currentUser');
+      const key = currentUser?.uid ? `profile_${currentUser.uid}` : null;
+      const profile = key ? (await chrome.storage.local.get(key))[key] : null;
+      const theme = profile?.plan === 'premium' ? profile.theme : null;
+      ResumeNotice.show({ episode: resume.episode, season: resume.season, lang: resume.lang, current: data.episode == null ? null : Number(data.episode), theme });
     } catch (e) {}
   };
 

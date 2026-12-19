@@ -10,15 +10,27 @@ const Theme = (() => {
     radius:      ['square', 'soft', 'round', 'pill'],
     buttonStyle: ['solid', 'outline', 'soft', 'gradient'],
     density:     ['compact', 'comfy'],
-    font:        ['system', 'serif', 'rounded', 'mono']
+    font:        ['system', 'serif', 'rounded', 'mono'],
+    noticePos:   ['tr', 'tl', 'br', 'bl']
+  };
+  const ORDERS = {
+    layoutMain:     ['top', 'tools', 'seg', 'list', 'foot'],
+    layoutSettings: ['stats', 'settings', 'accounts']
   };
   const COLORS = ['accent', 'accent2', 'bg', 'surface', 'text'];
-  const DEFAULTS = { accent: '', accent2: '', bg: '', surface: '', text: '', bgImage: '', btnPlay: '', btnFlag: '', btnClose: '', btnAvatar: '', btnPrimary: '', bgDim: 55, bgBlur: 0, radius: 'soft', buttonStyle: 'solid', density: 'comfy', font: 'system' };
+  const DEFAULTS = { accent: '', accent2: '', bg: '', surface: '', text: '', bgImage: '', btnPlay: '', btnFlag: '', btnClose: '', btnAvatar: '', btnPrimary: '', bgDim: 55, bgBlur: 0, radius: 'soft', buttonStyle: 'solid', density: 'comfy', font: 'system', noticePos: 'tr', layoutMain: ORDERS.layoutMain.join(','), layoutSettings: ORDERS.layoutSettings.join(',') };
   const KEYS = Object.keys(DEFAULTS);
 
   const clamp = (v, min, max, d) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
+  };
+
+  const cleanOrder = (value, all) => {
+    const seen = [];
+    for (const id of String(value || '').split(',')) if (all.includes(id) && !seen.includes(id)) seen.push(id);
+    for (const id of all) if (!seen.includes(id)) seen.push(id);
+    return seen.join(',');
   };
 
   const sanitize = raw => {
@@ -30,6 +42,7 @@ const Theme = (() => {
     out.bgDim = clamp(r.bgDim, 0, 90, DEFAULTS.bgDim);
     out.bgBlur = clamp(r.bgBlur, 0, 20, DEFAULTS.bgBlur);
     for (const [k, list] of Object.entries(ENUMS)) out[k] = list.includes(r[k]) ? r[k] : DEFAULTS[k];
+    for (const [k, all] of Object.entries(ORDERS)) out[k] = cleanOrder(r[k], all);
     return out;
   };
 
@@ -79,6 +92,10 @@ const Theme = (() => {
       set(`--img-${name}`, t[k] ? `url("${t[k]}")` : '');
       if (t[k]) root.dataset[attr] = '1'; else delete root.dataset[attr];
     }
+    for (const [k, all] of Object.entries(ORDERS)) {
+      const base = k === 'layoutMain' ? 0 : 1;
+      t[k].split(',').forEach((id, i) => s.setProperty(`--o-${id}`, String(i + base)));
+    }
     root.dataset.btn = t.buttonStyle;
     root.dataset.radius = t.radius;
     root.dataset.density = t.density;
@@ -87,5 +104,5 @@ const Theme = (() => {
     else delete root.dataset.theme;
   };
 
-  return { sanitize, fromFields, toFields, apply, imgOk, DEFAULTS, ENUMS, COLORS, KEYS, SLOTS };
+  return { sanitize, fromFields, toFields, apply, imgOk, DEFAULTS, ENUMS, ORDERS, COLORS, KEYS, SLOTS };
 })();
