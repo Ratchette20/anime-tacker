@@ -19,5 +19,26 @@
       "regexFilter": "^https?:\\/\\/(www\\.)?anime-sama\\.[^\\/]+(\\/.*)$",
       "resourceTypes": ["main_frame"]
     }
+  },
+  {
+    "id": 4,
+    "priority": 3,
+    "action": { "type": "allow" },
+    "condition": {
+      "regexFilter": "^https?:\\/\\/(www\\.)?voiranime\\.cx\\/.*$",
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": { "regexSubstitution": "https://voiranime.cx\\2" }
+    },
+    "condition": {
+      "regexFilter": "^https?:\\/\\/(www\\.)?voir-?anime\\.[^\\/]+(\\/.*)$",
+      "resourceTypes": ["main_frame"]
+    }
   }
 ]

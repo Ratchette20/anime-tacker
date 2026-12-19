@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Aperçu</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body.edit [data-block]:hover, body.edit [data-grp]:hover { outline: 2px dashed var(--accent); outline-offset: -2px; cursor: grab; }
+    body.edit .dragging { opacity: .45; }
+    body.edit .over { outline: 2px solid var(--accent) !important; }
+    .notice { position: fixed; top: 16px; right: 16px; width: 270px; padding: 12px 34px 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r-card, 10px); font-size: 13px; cursor: grab; touch-action: none; z-index: 5; }
+    .notice[data-pos="tl"] { left: 16px; right: auto; }
+    .notice[data-pos="br"] { top: auto; bottom: 16px; }
+    .notice[data-pos="bl"] { left: 16px; right: auto; top: auto; bottom: 16px; }
+    .n-num { font-size: 22px; font-weight: 800; color: var(--accent); }
+    .n-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .notice .close { position: absolute; top: 6px; right: 6px; }
+    #vSettings { overflow-y: auto; height: 100%; }
+  </style>
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true"></div>
+  <section class="screen main">
+    <header class="top" data-block="top">
+      <div class="top-title">
+        <h1><span class="brand-mark small" aria-hidden="true"></span>Anime Tracker</h1>
+        <p class="top-stats">2 animés, 37 épisodes vus</p>
+      </div>
+      <button class="avatar-btn" aria-label="Profil"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%238b6cff'/%3E%3Ctext x='20' y='27' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E" /></button>
+    </header>
+    <div class="tools" data-block="tools">
+      <label class="search"><input type="search" placeholder="Rechercher un animé" /></label>
+      <label class="sort"><select><option>Récents</option></select></label>
+    </div>
+    <div class="seg" data-block="seg">
+      <button class="seg-btn on">Tous</button><button class="seg-btn">En cours</button><button class="seg-btn">Terminés</button><button class="seg-btn">Films</button>
+    </div>
+    <main class="list" data-block="list">
+      <article class="row">
+        <img class="poster" src="images/placeholder.jpg" alt="" />
+        <div class="body">
+          <h2 class="name">Black Clover</h2>
+          <div class="sub">Saison 2</div>
+          <div class="chips"><img class="site-logo sm" src="images/anime-sama.jpg" alt="" /><button class="chip">VOSTFR <b>6</b></button></div>
+          <div class="chips"><img class="site-logo sm" src="images/voiranime.jpg" alt="" /><button class="chip">VF <b>4</b></button></div>
+          <div class="strip"><div class="strip-fill" style="width:46%"></div></div>
+          <div class="sub">il y a 2 h</div>
+        </div>
+        <div class="side">
+          <div class="big">6<small>sur 13</small></div>
+          <div class="actions"><button class="icon-btn flag">⚑</button><button class="icon-btn play"><svg viewBox="0 0 10 12" width="12" height="12"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg></button></div>
+        </div>
+      </article>
+      <article class="row">
+        <img class="poster" src="images/placeholder.jpg" alt="" />
+        <div class="body">
+          <h2 class="name">Overgeared</h2>
+          <div class="sub">Saison 1</div>
+          <div class="chips"><img class="site-logo sm" src="images/franime.jpg" alt="" /><button class="chip">VF <b>12</b></button></div>
+          <div class="strip done"><div class="strip-fill" style="width:100%"></div></div>
+          <div class="sub">hier</div>
+        </div>
+        <div class="side">
+          <div class="big">12<small>sur 12</small></div>
+          <div class="actions"><button class="icon-btn play"><svg viewBox="0 0 10 12" width="12" height="12"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg></button></div>
+        </div>
+      </article>
+      <div style="padding:14px 0;display:flex;gap:10px;align-items:center"><button class="btn primary" style="flex:1">Bouton principal</button><button class="icon-btn close" style="position:static" aria-label="Fermer">×</button></div>
+    </main>
+    <footer class="foot" data-block="foot"><button class="link">Ouvrir le site Track My Anime</button></footer>
+  </section>
+  <section id="vSettings" class="screen" hidden style="display:none">
+    <div class="sheet" style="position:relative;height:100%;max-height:100%;border-radius:0;animation:none">
+      <div class="profile-head"><div><h2>Mathieu</h2><p class="muted">mathieu@exemple.fr</p><p class="badges"><span class="badge">Premium</span></p></div></div>
+      <div class="grp" data-grp="stats"><dl class="stats"><div><dd>2</dd><dt>animés</dt></div><div><dd>37</dd><dt>épisodes vus</dt></div></dl></div>
+      <div class="grp" data-grp="settings"><h3 class="sheet-title">Réglages</h3>
+        <div class="setting"><div><strong>Redirection automatique</strong><span>Ouvre toujours l'adresse à jour.</span></div><label class="switch"><input type="checkbox" checked /><span></span></label></div>
+        <div class="setting"><div><strong>Rappel d'épisode</strong><span>Affiche l'épisode où tu t'étais arrêté.</span></div><label class="switch"><input type="checkbox" checked /><span></span></label></div></div>
+      <div class="grp" data-grp="accounts"><h3 class="sheet-title">Comptes</h3><button class="btn ghost">Ajouter un compte</button><button class="btn danger">Se déconnecter</button></div>
+    </div>
+  </section>
+  <div id="vNotice" class="notice" hidden><div class="head">Attention, tu t'étais arrêté à</div><div class="n-num">Épisode 60</div><div class="n-sub">Saison 2, VOSTFR. Dernière fois il y a 3 jours.</div><button class="n-close icon-btn close" aria-label="Fermer">×</button></div>
+  <script src="theme.js"></script>
+  <script>
+    document.body.classList.add('edit');
+    const state = { layoutMain: '', layoutSettings: '', noticePos: 'tr' };
+    const post = data => parent.postMessage({ layout: data }, '*');
+    const mainEl = document.querySelector('section.main');
+    const settingsEl = document.getElementById('vSettings');
+    const notice = document.getElementById('vNotice');
+
+    window.addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return;
+      if (e.data.theme) {
+        Theme.apply(e.data.theme, document.documentElement);
+        state.layoutMain = e.data.theme.layoutMain;
+        state.layoutSettings = e.data.theme.layoutSettings;
+        notice.dataset.pos = e.data.theme.noticePos || 'tr';
+      }
+      if (e.data.view) {
+        mainEl.style.display = e.data.view === 'main' ? '' : 'none';
+        settingsEl.style.display = e.data.view === 'settings' ? 'block' : 'none';
+        settingsEl.hidden = e.data.view !== 'settings';
+        notice.hidden = e.data.view !== 'notice';
+        if (e.data.view === 'notice') mainEl.style.display = '';
+      }
+    });
+
+    const sortable = (container, selector, attr, key) => {
+      let dragged = null;
+      container.querySelectorAll(selector).forEach(node => {
+        node.draggable = true;
+        node.addEventListener('dragstart', ev => { dragged = node; node.classList.add('dragging'); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', node.dataset[attr]); });
+        node.addEventListener('dragend', () => { node.classList.remove('dragging'); container.querySelectorAll('.over').forEach(n => n.classList.remove('over')); });
+        node.addEventListener('dragover', ev => { if (dragged && dragged !== node) { ev.preventDefault(); node.classList.add('over'); } });
+        node.addEventListener('dragleave', () => node.classList.remove('over'));
+        node.addEventListener('drop', ev => {
+          ev.preventDefault();
+          node.classList.remove('over');
+          if (!dragged || dragged === node) return;
+          const ids = state[key].split(',');
+          const from = ids.indexOf(dragged.dataset[attr]);
+          const to = ids.indexOf(node.dataset[attr]);
+          if (from < 0 || to < 0) return;
+          ids.splice(to, 0, ids.splice(from, 1)[0]);
+          state[key] = ids.join(',');
+          post({ [key]: state[key] });
+        });
+      });
+    };
+    sortable(mainEl, '[data-block]', 'block', 'layoutMain');
+    sortable(settingsEl, '[data-grp]', 'grp', 'layoutSettings');
+
+    let drag = null;
+    notice.addEventListener('pointerdown', e => {
+      if (e.target.closest('.n-close')) return;
+      drag = { dx: e.clientX - notice.getBoundingClientRect().left, dy: e.clientY - notice.getBoundingClientRect().top };
+      notice.setPointerCapture(e.pointerId);
+    });
+    notice.addEventListener('pointermove', e => {
+      if (!drag) return;
+      notice.style.left = (e.clientX - drag.dx) + 'px';
+      notice.style.top = (e.clientY - drag.dy) + 'px';
+      notice.style.right = 'auto'; notice.style.bottom = 'auto';
+    });
+    notice.addEventListener('pointerup', e => {
+      if (!drag) return;
+      drag = null;
+      const pos = (e.clientY < innerHeight / 2 ? 't' : 'b') + (e.clientX < innerWidth / 2 ? 'l' : 'r');
+      notice.style.left = notice.style.top = notice.style.right = notice.style.bottom = '';
+      notice.dataset.pos = pos;
+      post({ noticePos: pos });
+    });
+    parent.postMessage({ ready: true }, '*');
+  </script>
+</body>
+</html>

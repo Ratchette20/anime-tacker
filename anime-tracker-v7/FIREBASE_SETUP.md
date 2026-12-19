@@ -1,132 +1,80 @@
-# Firebase — Structure complète v6.5
+# Firebase
 
-## Arborescence Firestore
+Les clés se trouvent uniquement dans `config.js`. `background.js` les lit depuis ce fichier.
+
+## Structure Firestore
 
 ```
-firestore/
-├── imageDatabase/
-│   └── {titleKey}              ← images à corriger / confirmées
-│
-├── userAnimes/
-│   └── {uid}/
-│       └── animes/
-│           └── {animeKey}/     ← animé (titre, image, épisodes, ...)
-│               └── history/
-│                   └── {ts}    ← historique de visionnage (≥5min)
-│
-├── issueReports/               ← signalements autres que images
-│   └── {key}
-│
-├── styles/                     ⚠️ PRÉPARÉ — pas encore implémenté
-│   └── {uid}                   ← CSS personnalisé par utilisateur
-│
-├── urlSites/                   ⚠️ PRÉPARÉ — pas encore implémenté
-│   └── {site}                  ← URL active de chaque site (redirect)
-│
-└── extension/                  ⚠️ PRÉPARÉ — pas encore implémenté
-    └── {version}               ← métadonnées de mise à jour
+user/{uid}                      profil : displayName, email, createdAt, plan (free | premium),
+                                theme {accent, accent2}, totalAnimes, totalEpisodes, updatedAt
+user/{uid}/animes/{animeKey}    un document par animé et par saison (ou par film)
+user/{uid}/signalements/{id}    historique des signalements : type (image | issue), title, season,
+                                details, imageKey, currentImage, status, createdAt
+
+image/globale/items/{titleKey}  toutes les images : image, title, season, autoSource, uploadedAt,
+                                updatedAt (millisecondes, obligatoire)
+image/signalee/items/{titleKey} images à vérifier par Gemini : title, season, currentImage,
+                                reason (wrong | missing), status (pending | resolved),
+                                requestCount, requestedAt, lastRequestAt
+
+url/{site}                      anime-sama, voir-anime : domain (ex. "anime-sama.to"), updatedAt
 ```
 
----
+`uid` est l'identifiant Firebase Auth de l'utilisateur (le « token » du schéma).
 
-## `imageDatabase/{titleKey}`
-Collection unique pour demandes ET corrections d'images.
+## Mise en place
 
-**Clé** = `titre_minuscule_underscores` (+ `_s2` si saison > 1)
+1. Firebase Console, Authentication : activer Email/Mot de passe.
+2. Firestore Database : créer la base, puis coller `firestore.rules` dans l'onglet Règles et publier.
+3. Les documents `url/anime-sama` et `url/voir-anime` sont créés automatiquement par l'extension au premier lancement (`anime-sama.to` et `voiranime.cx`). Le bot les met ensuite à jour.
+4. Recharger l'extension. Les anciennes données `users_anime/{uid}/animes` sont lues une fois à la première synchronisation et copiées dans `user/{uid}/animes` (les règles fournies gardent la lecture de l'ancien chemin ; l'ancienne collection n'est pas supprimée).
 
-| Champ | Type | Description |
-|---|---|---|
-| title | string | Titre de l'animé |
-| season | int | Numéro de saison |
-| image | string | **Remplir ici** depuis la console Firebase |
-| currentImage | string | Image actuelle (pour référence) |
-| requestCount | int | Nombre de demandes |
-| reported | bool | Signalé comme mauvaise image |
-| requestedAt | int | Timestamp première demande |
-| lastRequestAt | int | Timestamp dernière demande |
+## Rôles
 
-**Workflow :**
-1. Extension détecte image manquante → crée `imageDatabase/titre` avec `image: ""`
-2. Admin console Firebase → remplit `image` avec l'URL correcte
-3. Cache local 10 min → tous les utilisateurs bénéficient automatiquement
+- Extension : lit `url`, `image/globale`, écrit `image/signalee` et `user/{uid}`. Elle ne peut créer une image globale que si elle n'existe pas encore (images d'Anime-Sama).
+- Bot des URL : écrit `url/{site}` avec `domain` et `updatedAt` (Admin SDK).
+- Agent Gemini : lit `image/signalee/items` où `status == "pending"`, écrit `image/globale/items/{titleKey}` (champ `image`), puis passe `status` à `resolved`.
+- Premium : passer `plan` à `premium` et renseigner `theme.accent` (hexadécimal `#rrggbb`) depuis la console. Le client ne peut pas modifier ces champs.
 
----
+## Synchronisation
 
-## `userAnimes/{uid}/animes/{animeKey}`
-Données de visionnage par animé.
+Toutes les 30 minutes (alarme), au démarrage, à la connexion et à l'ouverture du popup : fusion des animés, récupération des images globales en lot, envoi de ce qui manque.
 
-| Champ | Type | Description |
-|---|---|---|
-| title | string | Titre (avec suffixe S2 si saison > 1) |
-| image | string | URL image de couverture |
-| sourceSite | string | anime-sama / franime / voiranime / adn / crunchyroll |
-| lastSeen | int | Timestamp dernier visionnage |
-| isFilm | bool | true si c'est un film |
-| ep_{lang}_episode | int | Dernier épisode vu (par langue) |
-| ep_{lang}_season | int | Saison correspondante |
-| ep_{lang}_url | string | URL de l'épisode |
-| ep_{lang}_lastSeen | int | Timestamp pour cette langue |
-| totalEpisodes | int | Nombre total d'épisodes (si connu) |
+## Images en direct
 
-### Sous-collection `history/{timestamp}`
-Historique de visionnage — créé après 5 min sur une page.
-Revisionnages acceptés (timestamp différent = nouveau document).
+L'extension interroge `image/globale/items` pour les documents dont `updatedAt` est plus récent que sa dernière vérification : toutes les minutes en arrière-plan, toutes les 5 secondes quand le popup est ouvert. Pour corriger une image (à la main ou avec le bot), écrire `image` et mettre `updatedAt` à l'heure actuelle en millisecondes : tous les utilisateurs qui suivent cet animé voient la nouvelle image.
 
-| Champ | Type | Description |
-|---|---|---|
-| title | string | Titre de l'animé |
-| season | int | Numéro de saison |
-| episode | int | Numéro d'épisode |
-| lang | string | vf / vostfr / va / vo... |
-| site | string | Nom du site |
-| watchedAt | int | Timestamp de début du visionnage |
-| date | string | "2026-04-14" |
-| time | string | "21:30" |
+Coût : environ 1 lecture par minute et par utilisateur en arrière-plan (quota gratuit : 50 000 lectures par jour).
 
----
-
-## Règles Firestore
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-
-    match /userAnimes/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    match /imageDatabase/{docId} {
-      allow read: if true;
-      allow write: if true; // l'extension écrit sans auth (demandes auto)
-    }
-
-    match /issueReports/{docId} {
-      allow read, write: if true;
-    }
-
-    // Préparés pour plus tard
-    match /styles/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    match /urlSites/{docId} {
-      allow read: if true;
-      allow write: if false; // admin uniquement
-    }
-
-    match /extension/{docId} {
-      allow read: if true;
-      allow write: if false; // admin uniquement
-    }
-  }
-}
+```python
+db.collection("image").document("globale").collection("items").document(title_key).set({
+    "title": title, "season": 1, "image": url,
+    "autoSource": "gemini", "updatedAt": int(time.time() * 1000)
+}, merge=True)
+db.collection("image").document("signalee").collection("items").document(title_key).update({"status": "resolved"})
 ```
 
----
+## Fichiers modèles
 
-## Redirect automatique (rules.json)
-Géré au niveau navigateur via `declarativeNetRequest`.
-- anime-sama.to / anime-sama.pw → autorisés (pas redirigés)
-- Tous autres anime-sama.* → redirigés vers anime-sama.to (chemin conservé)
+Au premier lancement, si la base est vide, l'extension crée des documents `_template` : `image/globale/items/_template`, `image/signalee/items/_template`, `user/{uid}/animes/_template` et `user/{uid}/signalements/_template`. Ils montrent la structure et sont ignorés par la synchronisation. Le bot doit ignorer les clés qui commencent par `_` et ne traiter que `status == "pending"`.
 
-**Toggle dans le profil :** ✅ coché = redirect activé
+## Plusieurs sites
+
+Chaque épisode est enregistré par site et par langue (clé `site__langue`, par exemple `anime-sama__vostfr` et `franime__vf`). Le popup affiche une ligne par site, avec ses langues et son épisode.
+
+## Modérateurs et thème premium
+
+```
+moderators/{uid}                un document par modérateur (champs libres), créé à la main dans la console
+user/{uid}.theme                accent, accent2, bg, surface, text (#rrggbb), bgImage (https), bgDim (0-90),
+                                bgBlur (0-20), radius, buttonStyle, density, font
+```
+
+- Un modérateur peut lire les comptes, changer `plan` et `theme`, corriger les images (`image/globale`, `image/signalee`) et modifier `url/*`. Pour en créer un : Firestore, collection `moderators`, ID du document = uid du compte (visible dans Authentication).
+- Un compte premium peut modifier son propre `theme` (champs limités à la liste ci-dessus par les règles). Un compte gratuit ne peut rien modifier.
+- Le thème est appliqué dans l'extension uniquement si `plan == "premium"`. Le popup le relit à l'ouverture puis toutes les minutes.
+- Le mini site de test est dans le dossier `site/` (fichiers statiques, à héberger n'importe où, par exemple GitHub Pages). Ses clés sont dans `site/config.js`. `site/styles.css` et `site/theme.js` sont des copies de `utils/theme.js` et `styles.css` de l'extension : les recopier après toute modification.
+
+## Images de boutons
+
+`user/{uid}.theme` accepte aussi `btnPlay`, `btnFlag`, `btnClose`, `btnAvatar` et `btnPrimary` : un lien https ou une image encodée (`data:image/...;base64,`, moins de 40 000 caractères). Le site réduit automatiquement les images importées (128 px, 400 px pour les boutons larges) et les enregistre dans le document du compte.

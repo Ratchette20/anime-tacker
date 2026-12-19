@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMod() {
+      return signedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid));
+    }
+
+    function imgOk(t, k) {
+      return !(k in t) || (t[k] is string && t[k].size() < 40000);
+    }
+
+    function strOk(t, k) {
+      return !(k in t) || (t[k] is string && t[k].size() < 60);
+    }
+
+    function bgOk(t) {
+      return !('bgImage' in t) || (t.bgImage is string && t.bgImage.size() < 450000);
+    }
+
+    function validTheme(t) {
+      return t is map
+        && t.keys().hasOnly(['accent', 'accent2', 'bg', 'surface', 'text', 'bgImage', 'bgDim', 'bgBlur', 'radius', 'buttonStyle', 'density', 'font', 'btnPlay', 'btnFlag', 'btnClose', 'btnAvatar', 'btnPrimary', 'noticePos', 'layoutMain', 'layoutSettings'])
+        && bgOk(t) && strOk(t, 'layoutMain') && strOk(t, 'layoutSettings') && strOk(t, 'noticePos') && imgOk(t, 'btnPlay') && imgOk(t, 'btnFlag') && imgOk(t, 'btnClose') && imgOk(t, 'btnAvatar') && imgOk(t, 'btnPrimary');
+    }
+
+    match /moderators/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /user/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if isMod();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.plan == 'free'
+        && !('theme' in request.resource.data);
+      allow update: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'theme']);
+      allow update: if signedIn() && request.auth.uid == uid
+        && resource.data.plan == 'premium'
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
+        && (!('theme' in request.resource.data) || validTheme(request.resource.data.theme));
+      allow update: if isMod();
+
+      match /animes/{animeKey} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+
+      match /signalements/{id} {
+        allow read, create: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    match /users_anime/{uid}/animes/{animeKey} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /image/signalee/items/{key} {
+      allow read: if true;
+      allow create: if request.resource.data.status == 'pending' || key == '_template';
+      allow update: if request.resource.data.status == 'pending' && key != '_template';
+      allow update, delete: if isMod();
+    }
+
+    match /image/globale/items/{key} {
+      allow read: if true;
+      allow create: if request.resource.data.image is string
+        && request.resource.data.image.matches('https://.*')
+        && request.resource.data.image.size() < 600
+        && request.resource.data.updatedAt is int;
+      allow write: if isMod();
+    }
+
+    match /url/{site} {
+      allow read: if true;
+      allow create: if site in ['anime-sama', 'voir-anime']
+        && request.resource.data.domain is string
+        && request.resource.data.domain.matches(site == 'anime-sama' ? 'anime-sama\\.[a-z]{2,24}' : 'voir-?anime\\.[a-z]{2,24}');
+      allow write: if isMod();
+    }
+  }
+}

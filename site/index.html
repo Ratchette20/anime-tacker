@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Anime Tracker, espace modérateurs</title>
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <section id="loginView" class="login" hidden>
+    <form id="loginForm" class="login-card">
+      <h1>Anime Tracker</h1>
+      <p>Espace de test pour les modérateurs.</p>
+      <label>Email<input id="email" type="email" autocomplete="email" required /></label>
+      <label>Mot de passe<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary" type="submit">Se connecter</button>
+      <p id="loginError" class="msg error" role="alert"></p>
+      <p class="muted">Projet Firebase : <code id="projectId"></code></p>
+    </form>
+  </section>
+
+  <div id="appView" hidden>
+    <header class="bar">
+      <strong>Anime Tracker</strong>
+      <nav id="tabs" class="tabs" role="tablist"></nav>
+      <div class="who"><span id="whoName"></span><span id="whoRole" class="pill"></span><button id="logout" class="btn ghost">Se déconnecter</button></div>
+    </header>
+    <main id="panel" class="panel"></main>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="theme.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

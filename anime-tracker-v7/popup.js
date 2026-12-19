@@ -1,426 +1,483 @@
 const PopupUI = (() => {
   const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
 
-  const pseudoScreen        = $('pseudoScreen');
-  const loginScreen         = $('loginScreen');
-  const mainScreen          = $('mainScreen');
-  const pseudoInput         = $('pseudoInput');
-  const pseudoBtn           = $('pseudoBtn');
-  const pseudoError         = $('pseudoError');
-  const pseudoExistingWrap  = $('pseudoExistingWrap');
-  const pseudoAccountsList  = $('pseudoAccountsList');
-  const loginForm           = $('loginForm');
-  const registerForm        = $('registerForm');
-  const forgotForm          = $('forgotForm');
-  const loginEmail          = $('loginEmail');
-  const loginPassword       = $('loginPassword');
-  const loginBtn            = $('loginBtn');
-  const registerEmail       = $('registerEmail');
-  const registerPassword    = $('registerPassword');
-  const registerDisplayName = $('registerDisplayName');
-  const registerBtn         = $('registerBtn');
-  const registerToggleBtn   = $('registerToggleBtn');
-  const loginToggleBtn      = $('loginToggleBtn');
-  const loginError          = $('loginError');
-  const registerError       = $('registerError');
-  const loginExistingWrap   = $('loginExistingWrap');
-  const loginAccountsList   = $('loginAccountsList');
-  const forgotPasswordBtn   = $('forgotPasswordBtn');
-  const forgotSendBtn       = $('forgotSendBtn');
-  const forgotBackBtn       = $('forgotBackBtn');
-  const forgotEmail         = $('forgotEmail');
-  const forgotMsg           = $('forgotMsg');
-  const listEl              = $('list');
-  const searchEl            = $('search');
-  const sortEl              = $('sort');
-  const siteBtn             = $('siteBtn');
-  const profileCircle       = $('profileCircle');
-  const profileImg          = $('profileImg');
-  const profileModal        = $('profileModal');
-  const profileCloseBtn     = $('profileCloseBtn');
-  const profileDisconnectBtn= $('profileDisconnectBtn');
-  const profileAddAccountBtn= $('profileAddAccountBtn');
-  const profileName         = $('profileName');
-  const profileEmail        = $('profileEmail');
-  const profileImgLarge     = $('profileImgLarge');
-  const profileAccountsList = $('profileAccountsList');
-  const profileSettingsBtn  = $('profileSettingsBtn');
-  const settingsPanel       = $('settingsPanel');
-  const settingUrlRedirect  = $('settingUrlRedirect');
-  const statAnimes          = $('statAnimes');
-  const statEpisodes        = $('statEpisodes');
-  const reportModal         = $('reportModal');
-  const reportCloseBtn      = $('reportCloseBtn');
-  const reportAnimeTitle    = $('reportAnimeTitle');
-  const reportBtnImage      = $('reportBtnImage');
-  const reportBtnIssue      = $('reportBtnIssue');
-  const reportIssueForm     = $('reportIssueForm');
-  const reportIssueDetails  = $('reportIssueDetails');
-  const reportIssueSend     = $('reportIssueSend');
-  const reportMsg           = $('reportMsg');
+  const screens = { pseudo: $('pseudoScreen'), login: $('loginScreen'), main: $('mainScreen') };
+  const listEl = $('list'), searchEl = $('search'), sortEl = $('sort'), filtersEl = $('filters');
+  const profileModal = $('profileModal'), reportModal = $('reportModal');
+  const forms = { login: $('loginForm'), register: $('registerForm'), forgot: $('forgotForm') };
 
-  let currentUser   = null;
-  let allAccounts   = [];
+  let currentUser = null;
+  let allAccounts = [];
   let reportingItem = null;
+  let filter = 'all';
+  let profile = null;
 
-  function makeAvatar(displayName, size = 36) {
-    const str  = displayName || 'U';
-    const hash = str.split('').reduce((a,c) => ((a<<5)-a)+c.charCodeAt(0)|0, 0);
-    const colors = ['#06b6d4','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899'];
-    const c = document.createElement('canvas'); c.width = c.height = size;
+  const send = msg => new Promise(r => chrome.runtime.sendMessage(msg, res => r(chrome.runtime.lastError ? null : res)));
+  const getLocal = keys => new Promise(r => chrome.storage.local.get(keys, r));
+  const setLocal = obj => new Promise(r => chrome.storage.local.set(obj, r));
+
+  function makeAvatar(name, size = 36) {
+    const str = name || 'U';
+    const hash = [...str].reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 0);
+    const colors = ['#ff5d8f', '#8b6cff', '#2fbf9b', '#f5a524', '#4aa8ff', '#e0569f'];
+    const c = document.createElement('canvas');
+    c.width = c.height = size * 2;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = colors[Math.abs(hash) % colors.length]; ctx.fillRect(0,0,size,size);
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(size*.44)}px Arial`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(str[0].toUpperCase(), size/2, size/2);
+    ctx.fillStyle = colors[Math.abs(hash) % colors.length];
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 ${Math.round(size * 0.9)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(str[0].toUpperCase(), size, size + 2);
     return c.toDataURL();
   }
 
-  const send = msg => new Promise(r => chrome.runtime.sendMessage(msg, r));
-
-  /* ── Helpers d'affichage (schéma v2 + anciens items) ── */
-  const baseTitleOf  = it => it.baseTitle || it.title || '';
-  const seasonOf     = it => it.isFilm ? null : (it.season ?? Object.values(it.episodes || {})[0]?.season ?? 1);
-  const displayTitle = it => {
-    const b = baseTitleOf(it) || '(sans titre)';
-    if (it.isFilm) return `${b} — ${it.filmTitle || 'Film'}`;
-    const s = seasonOf(it);
-    return s > 1 ? `${b} · Saison ${s}` : b;
-  };
-  // Titre utilisé pour les signalements d'image (doit correspondre à la clé image_globale)
+  const baseTitleOf = it => it.baseTitle || it.title || '';
+  const seasonOf = it => it.isFilm ? null : (it.season ?? Object.values(it.episodes || {})[0]?.season ?? 1);
+  const maxEpOf = eps => Math.max(0, ...Object.values(eps || {}).map(d => d.episode || 0));
+  const isDone = it => !it.isFilm && !!it.totalEpisodes && maxEpOf(it.episodes) >= it.totalEpisodes;
+  const pctOf = it => it.totalEpisodes ? Math.min(1, maxEpOf(it.episodes) / it.totalEpisodes) : 0;
   const reportTitleOf = it => it.isFilm ? `${baseTitleOf(it)} — ${it.filmTitle || 'Film'}` : baseTitleOf(it);
   const reportSeasonOf = it => it.isFilm ? 1 : (seasonOf(it) || 1);
+  const displayTitle = it => {
+    const b = baseTitleOf(it) || '(sans titre)';
+    if (it.isFilm) return `${b}, ${it.filmTitle || 'Film'}`;
+    const s = seasonOf(it);
+    return `${b}, saison ${s}`;
+  };
+  const latestEpisode = it => {
+    const langs = Object.keys(it.episodes || {});
+    if (!langs.length) return null;
+    return it.episodes[langs.reduce((a, b) => (it.episodes[a].lastSeen || 0) > (it.episodes[b].lastSeen || 0) ? a : b)];
+  };
+
+  const statsOf = items => ({
+    animes: new Set(items.map(it => baseTitleOf(it).toLowerCase())).size,
+    episodes: items.reduce((s, it) => s + (it.isFilm ? 0 : maxEpOf(it.episodes)), 0)
+  });
+
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+  const show = name => {
+    for (const [k, s] of Object.entries(screens)) s.hidden = k !== name;
+  };
 
   const showPseudoScreen = () => {
-    pseudoScreen.style.display = 'flex';
-    loginScreen.style.display = mainScreen.style.display = 'none';
-    pseudoInput.value = ''; pseudoError.textContent = '';
+    show('pseudo');
+    $('pseudoInput').value = '';
+    $('pseudoError').textContent = '';
     const locals = allAccounts.filter(a => a.isLocal);
-    pseudoExistingWrap.style.display = locals.length ? 'block' : 'none';
-    if (locals.length) renderAuthList(pseudoAccountsList, locals, switchAccount);
-    setTimeout(() => pseudoInput.focus(), 50);
+    $('pseudoExistingWrap').hidden = !locals.length;
+    if (locals.length) renderAccounts($('pseudoAccountsList'), locals, switchAccount);
+    setTimeout(() => $('pseudoInput').focus(), 50);
+  };
+
+  const showForm = name => {
+    for (const [k, f] of Object.entries(forms)) f.hidden = k !== name;
   };
 
   const showLoginScreen = () => {
-    loginScreen.style.display = 'flex';
-    pseudoScreen.style.display = mainScreen.style.display = 'none';
-    resetForms();
+    show('login');
+    for (const id of ['loginEmail', 'loginPassword', 'loginError', 'registerEmail', 'registerPassword', 'registerDisplayName', 'registerError', 'forgotEmail', 'forgotMsg']) {
+      const n = $(id);
+      if ('value' in n && n.tagName === 'INPUT') n.value = ''; else n.textContent = '';
+    }
+    showForm('login');
     const remotes = allAccounts.filter(a => !a.isLocal);
-    loginExistingWrap.style.display = remotes.length ? 'block' : 'none';
-    if (remotes.length) renderAuthList(loginAccountsList, remotes, switchAccount);
+    $('loginExistingWrap').hidden = !remotes.length;
+    if (remotes.length) renderAccounts($('loginAccountsList'), remotes, switchAccount);
+  };
+
+  let pollTimer = null, profileTimer = null;
+  const startPolling = () => {
+    clearInterval(pollTimer);
+    send({ type: 'poll-images' });
+    send({ type: 'refresh-profile' });
+    pollTimer = setInterval(() => send({ type: 'poll-images' }), 5000);
+    clearInterval(profileTimer);
+    profileTimer = setInterval(() => send({ type: 'refresh-profile' }), 60000);
   };
 
   const showMainScreen = () => {
-    mainScreen.style.display = 'block';
-    pseudoScreen.style.display = loginScreen.style.display = 'none';
+    show('main');
+    startPolling();
     refresh();
-    // Synchro bidirectionnelle (migre aussi les anciennes données locales) ; la liste se met à jour via onChanged
-    send({ type: 'sync-from-db' }).then(() => refresh()).catch(() => {});
+    send({ type: 'sync-from-db' }).then(refresh);
   };
 
   const switchAccount = acc => {
     currentUser = acc;
-    chrome.storage.local.set({ currentUser: acc }, showMainScreen);
+    setLocal({ currentUser: acc }).then(showMainScreen);
   };
 
-  function renderAuthList(container, accounts, onSelect) {
-    container.innerHTML = '';
+  function renderAccounts(container, accounts, onSelect) {
+    container.replaceChildren();
     for (const acc of accounts) {
-      const row   = document.createElement('div'); row.className = 'auth-account-row';
-      const av    = document.createElement('div'); av.className  = 'auth-account-avatar';
-      const img   = document.createElement('img'); img.src = makeAvatar(acc.displayName, 36); av.appendChild(img);
-      const info  = document.createElement('div'); info.className = 'auth-account-info';
-      const name  = document.createElement('div'); name.className = 'auth-account-name'; name.textContent = acc.displayName || 'Compte'; info.appendChild(name);
-      const sub   = acc.email || (acc.isLocal ? 'Compte local' : '');
-      if (sub) { const s = document.createElement('div'); s.className = 'auth-account-sub'; s.textContent = sub; info.appendChild(s); }
-      const arrow = document.createElement('span'); arrow.className = 'auth-account-arrow'; arrow.textContent = '›';
-      row.appendChild(av); row.appendChild(info); row.appendChild(arrow);
+      const row = el('button', 'account-row');
+      row.type = 'button';
+      const img = el('img');
+      img.alt = '';
+      img.src = makeAvatar(acc.displayName, 32);
+      const info = el('span');
+      info.append(el('b', '', acc.displayName || 'Compte'), el('small', '', acc.email || (acc.isLocal ? 'Profil local' : '')));
+      row.append(img, info);
       row.addEventListener('click', () => onSelect(acc));
-      container.appendChild(row);
+      container.append(row);
     }
   }
-
-  const initAuth = async () => {
-    allAccounts = await new Promise(r => chrome.storage.local.get(['accounts'], res => r(res.accounts || [])));
-    if (!Config.isConnected()) {
-      if (allAccounts.length) {
-        const { currentUser: saved } = await new Promise(r => chrome.storage.local.get(['currentUser'], r));
-        currentUser = (saved && allAccounts.find(a => a.uid === saved.uid)) ? saved : allAccounts[0];
-        showMainScreen();
-      } else showPseudoScreen();
-    } else {
-      const s = await new Promise(r => chrome.storage.local.get(['authUser','authToken','currentUser'], r));
-      if (s.currentUser && allAccounts.find(a => a.uid === s.currentUser.uid)) {
-        currentUser = s.currentUser; showMainScreen();
-      } else if (s.authUser && s.authToken) {
-        currentUser = s.authUser; storeAccount(s.authUser);
-        chrome.storage.local.set({ currentUser: s.authUser }); showMainScreen();
-      } else if (allAccounts.length) {
-        currentUser = allAccounts[0]; chrome.storage.local.set({ currentUser: allAccounts[0] }); showMainScreen();
-      } else showLoginScreen();
-    }
-  };
 
   const storeAccount = acc => {
     const i = allAccounts.findIndex(a => a.uid === acc.uid);
     if (i >= 0) allAccounts[i] = acc; else allAccounts.push(acc);
-    chrome.storage.local.set({ accounts: allAccounts });
+    return setLocal({ accounts: allAccounts });
   };
 
-  const resetForms = () => {
-    loginEmail.value = loginPassword.value = loginError.textContent = '';
-    registerEmail.value = registerPassword.value = registerDisplayName.value = registerError.textContent = '';
-    forgotEmail.value = forgotMsg.textContent = '';
-    loginForm.style.display = 'flex'; registerForm.style.display = forgotForm.style.display = 'none';
-  };
-
-  const doLogout = async () => {
-    if (Config.isConnected()) await send({ type: 'firebase-logout', uid: currentUser?.uid });
-    if (currentUser) { allAccounts = allAccounts.filter(a => a.uid !== currentUser.uid); chrome.storage.local.set({ accounts: allAccounts }); }
-    currentUser = null; chrome.storage.local.set({ currentUser: null });
-    hideProfileModal();
+  const initAuth = async () => {
+    const s = await getLocal(['accounts', 'currentUser', 'authUser', 'authToken']);
+    allAccounts = s.accounts || [];
+    const known = s.currentUser && allAccounts.find(a => a.uid === s.currentUser.uid);
+    if (known) { currentUser = s.currentUser; return showMainScreen(); }
+    if (Config.isConnected() && s.authUser && s.authToken) {
+      currentUser = s.authUser;
+      await storeAccount(s.authUser);
+      await setLocal({ currentUser: s.authUser });
+      return showMainScreen();
+    }
+    if (allAccounts.length) return switchAccount(allAccounts[0]);
     Config.isConnected() ? showLoginScreen() : showPseudoScreen();
   };
 
-  const fetchItems = () => new Promise(r => {
-    const key = currentUser ? `items_${currentUser.uid}` : 'items';
-    chrome.storage.local.get([key], res => r(Object.entries(res[key] || {}).map(([k, d]) => ({ title: k, ...d }))));
-  });
+  const doLogout = async () => {
+    if (currentUser && !currentUser.isLocal) await send({ type: 'firebase-logout', uid: currentUser.uid });
+    if (currentUser) allAccounts = allAccounts.filter(a => a.uid !== currentUser.uid);
+    currentUser = null;
+    await setLocal({ accounts: allAccounts, currentUser: null });
+    closeProfile();
+    const remaining = allAccounts[0];
+    if (remaining) return switchAccount(remaining);
+    Config.isConnected() ? showLoginScreen() : showPseudoScreen();
+  };
 
-  const getMaxEp = eps => !eps ? 0 : Math.max(0, ...Object.values(eps).map(d => d.episode || 0));
+  const fetchItems = async () => {
+    const key = currentUser ? `items_${currentUser.uid}` : 'items';
+    const res = await getLocal([key]);
+    return Object.entries(res[key] || {}).map(([k, d]) => ({ title: k, ...d }));
+  };
+
+  const applyTheme = () => Theme.apply(profile?.plan === 'premium' ? profile.theme : null, document.documentElement);
+
+  const loadProfile = async () => {
+    profile = null;
+    if (currentUser && !currentUser.isLocal) profile = (await getLocal([`profile_${currentUser.uid}`]))[`profile_${currentUser.uid}`] || null;
+    applyTheme();
+  };
 
   async function refresh() {
+    await loadProfile();
     const items = await fetchItems();
     render(items);
-    if (currentUser) profileImg.src = makeAvatar(currentUser.displayName, 36);
-    if (profileModal.style.display === 'flex') updateProfileStats(items);
+    const st = statsOf(items);
+    $('headStats').textContent = st.animes ? `${plural(st.animes, 'animé', 'animés')}, ${plural(st.episodes, 'épisode vu', 'épisodes vus')}` : 'Rien de suivi pour le moment';
+    if (currentUser) $('profileImg').src = makeAvatar(currentUser.displayName, 38);
+    if (!profileModal.hidden) fillProfile(items);
   }
 
-  // La liste suit en direct tout changement du stockage (nouvel épisode vu, synchro Firebase…)
-  let _refreshTimer = null;
+  let refreshTimer = null;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !currentUser) return;
-    if (!changes[`items_${currentUser.uid}`] && !changes.items) return;
-    clearTimeout(_refreshTimer);
-    _refreshTimer = setTimeout(refresh, 150);
+    if (!changes[`items_${currentUser.uid}`] && !changes.items && !changes[`profile_${currentUser.uid}`]) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refresh, 150);
   });
 
-  function buildProgressBar(item) {
-    if (item.isFilm) return null;
-    const maxEp = getMaxEp(item.episodes), total = item.totalEpisodes || null;
-    if (!maxEp) return null;
-    const wrap = document.createElement('div'); wrap.className = 'progress-wrap';
-    const label = document.createElement('div'); label.className = 'progress-label';
-    label.textContent = total ? `Ép. ${maxEp} / ${total}` : `Ép. ${maxEp}`; wrap.appendChild(label);
-    if (total) {
-      const track = document.createElement('div'); track.className = 'progress-track';
-      const fill  = document.createElement('div'); fill.className  = 'progress-fill';
-      const pct   = Math.min(100, Math.round((maxEp/total)*100)); fill.style.width = `${pct}%`;
-      if (pct >= 100) fill.classList.add('progress-fill--complete');
-      track.appendChild(fill); wrap.appendChild(track);
-    }
-    return wrap;
-  }
+  const buildStrip = it => {
+    if (it.isFilm || !it.totalEpisodes) return null;
+    const total = it.totalEpisodes;
+    const strip = el('div', 'strip' + (isDone(it) ? ' done' : ''));
+    const segments = total <= 60 ? total : Math.ceil(total / 10);
+    strip.style.setProperty('--tick', `calc(100% / ${segments} - 1px)`);
+    const fill = el('div', 'strip-fill');
+    fill.style.width = `${Math.round(pctOf(it) * 100)}%`;
+    strip.append(fill);
+    strip.setAttribute('role', 'img');
+    strip.setAttribute('aria-label', `Épisode ${maxEpOf(it.episodes)} sur ${total}`);
+    return strip;
+  };
 
-  const render = (arr) => {
+  const buildRow = it => {
+    const row = el('article', 'row');
+    const poster = el('img', 'poster');
+    poster.alt = '';
+    poster.loading = 'lazy';
+    poster.src = it.image || 'images/placeholder.jpg';
+    poster.onerror = () => { poster.onerror = null; poster.src = 'images/placeholder.jpg'; };
+    const latest = latestEpisode(it);
+    const open = () => { if (latest?.url) send({ type: 'focus-or-open', url: latest.url }); };
+    poster.addEventListener('click', open);
+
+    const body = el('div', 'body');
+    const base = baseTitleOf(it) || '(sans titre)';
+    body.append(el('h2', 'name', base));
+    const s = seasonOf(it);
+    const sub = it.isFilm ? (it.filmTitle || 'Film') : `Saison ${s}`;
+    if (sub) body.append(el('div', 'sub', sub));
+    const groups = {};
+    for (const [key, d] of Object.entries(it.episodes || {})) {
+      const [site, lang] = key.includes('__') ? key.split('__') : [d.site || it.sourceSite || '', key];
+      (groups[site] ||= []).push({ lang, d });
+    }
+    for (const [site, entries] of Object.entries(groups)) {
+      const line = el('div', 'chips');
+      const logo = el('img', 'site-logo sm');
+      logo.alt = Helpers.siteName(site);
+      logo.title = Helpers.siteName(site);
+      logo.src = Helpers.siteLogoUrl(site);
+      line.append(logo);
+      for (const { lang, d } of entries) {
+        const chip = el('button', 'chip', Helpers.getLangLabel(lang));
+        chip.type = 'button';
+        chip.title = `Ouvrir sur ${Helpers.siteName(site) || 'le site'}`;
+        if (!it.isFilm && !d.isFilm) chip.append(el('b', '', d.episode != null ? String(d.episode) : '?'));
+        chip.addEventListener('click', () => { if (d.url) send({ type: 'focus-or-open', url: d.url }); });
+        line.append(chip);
+      }
+      body.append(line);
+    }
+    const strip = buildStrip(it);
+    if (strip) body.append(strip);
+
+    const side = el('div', 'side');
+    const big = el('div', 'big');
+    if (it.isFilm) big.textContent = 'Film';
+    else {
+      big.textContent = String(maxEpOf(it.episodes) || '?');
+      big.append(el('small', '', it.totalEpisodes ? `sur ${it.totalEpisodes}` : 'épisode'));
+    }
+    const actions = el('div', 'actions');
+    const flag = el('button', 'icon-btn flag', '⚑');
+    flag.type = 'button';
+    flag.title = 'Signaler un problème';
+    flag.setAttribute('aria-label', `Signaler un problème sur ${displayTitle(it)}`);
+    flag.addEventListener('click', e => { e.stopPropagation(); openReport(it); });
+    actions.append(flag);
+    if (latest?.url) {
+      const play = el('button', 'icon-btn play');
+      play.type = 'button';
+      play.title = `Reprendre, ${Helpers.relativeTime(it.lastSeen)}`;
+      play.setAttribute('aria-label', `Reprendre ${displayTitle(it)}`);
+      play.innerHTML = '<svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg>';
+      play.addEventListener('click', open);
+      actions.append(play);
+    }
+    side.append(big, actions);
+
+    const when = el('div', 'sub', Helpers.relativeTime(it.lastSeen));
+    const foot = when;
+    body.append(foot);
+
+    row.append(poster, body, side);
+    return row;
+  };
+
+  const emptyState = (hasItems) => {
+    const box = el('div', 'empty');
+    if (hasItems) box.append(el('b', '', 'Aucun résultat'), document.createTextNode('Essaie un autre filtre ou une autre recherche.'));
+    else box.append(el('b', '', 'Ta liste est vide'), document.createTextNode("Regarde un épisode sur Anime-Sama, FRAnime, Voir-Anime, ADN ou Crunchyroll : il apparaîtra ici."));
+    return box;
+  };
+
+  const render = all => {
     const q = searchEl.value.trim().toLowerCase();
-    let list = arr.filter(i => !q || displayTitle(i).toLowerCase().includes(q));
-    const sort = sortEl.value;
-    // Un animé et ses saisons/films restent toujours regroupés dans les tris alphabétiques
+    let list = all.filter(it => {
+      if (q && !displayTitle(it).toLowerCase().includes(q)) return false;
+      if (filter === 'film') return !!it.isFilm;
+      if (filter === 'done') return isDone(it);
+      if (filter === 'ongoing') return !it.isFilm && !isDone(it);
+      return true;
+    });
     const byName = (a, b) => baseTitleOf(a).localeCompare(baseTitleOf(b))
-      || (!!a.isFilm - !!b.isFilm) || ((seasonOf(a) || 0) - (seasonOf(b) || 0))
-      || (a.filmTitle || '').localeCompare(b.filmTitle || '');
-    if      (sort==='alpha')      list.sort(byName);
-    else if (sort==='alpha-desc') list.sort((a,b) => byName(b,a));
-    else if (sort==='newest')     list.sort((a,b) => (b.lastSeen||0)-(a.lastSeen||0));
-    else if (sort==='oldest')     list.sort((a,b) => (a.lastSeen||0)-(b.lastSeen||0));
+      || (!!a.isFilm - !!b.isFilm) || ((seasonOf(a) || 0) - (seasonOf(b) || 0)) || (a.filmTitle || '').localeCompare(b.filmTitle || '');
+    const sort = sortEl.value;
+    if (sort === 'alpha') list.sort(byName);
+    else if (sort === 'alpha-desc') list.sort((a, b) => byName(b, a));
+    else if (sort === 'oldest') list.sort((a, b) => (a.lastSeen || 0) - (b.lastSeen || 0));
+    else if (sort === 'progress') list.sort((a, b) => pctOf(b) - pctOf(a) || byName(a, b));
+    else list.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
     const scroll = listEl.scrollTop;
-    listEl.innerHTML = '';
-    if (!list.length) { listEl.innerHTML = '<p class="empty-msg">Aucun animé enregistré.</p>'; return; }
-
-    for (const it of list) {
-      const div     = document.createElement('div'); div.className = 'card';
-      const leftCol = document.createElement('div'); leftCol.className = 'card-left';
-      const img     = document.createElement('img'); img.className = 'thumb';
-      img.src = it.image || 'images/placeholder.jpg';
-      img.onerror = () => { img.src = 'images/placeholder.jpg'; };
-      img.addEventListener('click', () => {
-        const langs = Object.keys(it.episodes || {});
-        if (!langs.length) return;
-        const last = langs.reduce((a,b) => (it.episodes[a].lastSeen||0)>(it.episodes[b].lastSeen||0)?a:b);
-        chrome.runtime.sendMessage({ type:'focus-or-open', url:it.episodes[last].url });
-      });
-      leftCol.appendChild(img);
-      const bar = buildProgressBar(it); if (bar) leftCol.appendChild(bar);
-
-      const info     = document.createElement('div'); info.className = 'info';
-      const titleRow = document.createElement('div'); titleRow.className = 'title-row';
-      const titleEl2 = document.createElement('div'); titleEl2.className = 'title'; titleEl2.textContent = displayTitle(it);
-      const flagBtn  = document.createElement('button'); flagBtn.className = 'flag-btn'; flagBtn.title = 'Signaler'; flagBtn.textContent = '🚩';
-      flagBtn.addEventListener('click', e => { e.stopPropagation(); openReportModal(it); });
-      titleRow.appendChild(titleEl2); titleRow.appendChild(flagBtn);
-
-      const meta = document.createElement('div'); meta.className = 'meta-langs';
-      for (const [lang, data] of Object.entries(it.episodes || {})) {
-        const row   = document.createElement('div'); row.className = 'lang-episode';
-        const badge = document.createElement('span'); badge.className = 'lang-label';
-        badge.textContent = lang === 'default' ? '?' : (Helpers?.getLangLabel?.(lang) || lang.toUpperCase());
-        row.appendChild(badge);
-        if (!it.isFilm && !data.isFilm) {
-          const ep = document.createElement('span'); ep.className = 'episode-info';
-          ep.textContent = `S${data.season||'?'} • Ép ${data.episode||'?'}`;
-          row.appendChild(ep);
-        }
-        meta.appendChild(row);
-      }
-
-      const when       = document.createElement('div'); when.className = 'last-seen'; when.textContent = Helpers?.formatDate?.(it.lastSeen) || '';
-      const siteBadge  = document.createElement('div'); siteBadge.className = 'site-badge-small';
-      const siteImg2   = document.createElement('img'); siteImg2.src = Helpers?.siteLogoUrl?.(it.sourceSite) || '';
-      siteImg2.style.cssText = 'width:100%;height:100%;object-fit:contain'; siteBadge.appendChild(siteImg2);
-
-      info.appendChild(titleRow); info.appendChild(meta); info.appendChild(when);
-      div.appendChild(leftCol); div.appendChild(info); div.appendChild(siteBadge);
-      listEl.appendChild(div);
-    }
+    listEl.replaceChildren(...(list.length ? list.map(buildRow) : [emptyState(all.length > 0)]));
     listEl.scrollTop = scroll;
   };
 
-  const openReportModal = (item) => {
-    reportingItem = item; reportAnimeTitle.textContent = displayTitle(item);
-    reportMsg.textContent = ''; reportIssueForm.style.display = 'none';
-    reportIssueDetails.value = ''; reportModal.style.display = 'flex';
+  const rerender = async () => render(await fetchItems());
+
+  const openReport = it => {
+    reportingItem = it;
+    $('reportAnimeTitle').textContent = displayTitle(it);
+    $('reportMsg').textContent = '';
+    $('reportMsg').className = 'msg';
+    $('reportIssueForm').hidden = true;
+    $('reportIssueDetails').value = '';
+    reportModal.hidden = false;
+    $('reportBtnImage').focus();
   };
-  const closeReportModal = () => { reportModal.style.display = 'none'; reportingItem = null; };
+  const closeReport = () => { reportModal.hidden = true; reportingItem = null; };
 
-  reportCloseBtn.addEventListener('click', closeReportModal);
-  reportModal.addEventListener('click', e => { if (e.target===reportModal) closeReportModal(); });
-
-  reportBtnImage.addEventListener('click', async () => {
-    if (!reportingItem) return;
-    reportBtnImage.disabled = true; reportBtnImage.textContent = 'Envoi...';
-    reportMsg.style.color = '#10b981'; reportMsg.textContent = '';
-    try {
-      const r = await send({ type:'report-image', title:reportTitleOf(reportingItem), season:reportSeasonOf(reportingItem), currentImage:reportingItem.image||'' });
-      if (r?.success) { reportMsg.textContent = '✓ Signalement envoyé.'; setTimeout(closeReportModal, 2500); }
-      else throw new Error(r?.error||'Erreur');
-    } catch(e) { reportMsg.style.color='#f87171'; reportMsg.textContent=e.message; }
-    finally { reportBtnImage.disabled=false; reportBtnImage.textContent='🖼 Mauvaise image'; }
-  });
-
-  reportBtnIssue.addEventListener('click', () => {
-    reportIssueForm.style.display = reportIssueForm.style.display==='none' ? 'flex' : 'none';
-  });
-
-  reportIssueSend.addEventListener('click', async () => {
-    if (!reportingItem) return;
-    const details = reportIssueDetails.value.trim();
-    if (!details) { reportMsg.style.color='#f87171'; reportMsg.textContent='Décrivez le problème svp'; return; }
-    reportIssueSend.disabled=true; reportIssueSend.textContent='Envoi...';
-    reportMsg.style.color='#10b981'; reportMsg.textContent='';
-    try {
-      const r = await send({ type:'report-issue', title:reportTitleOf(reportingItem), season:reportSeasonOf(reportingItem), details });
-      if (r?.success) { reportMsg.textContent='✓ Signalement envoyé. Merci !'; setTimeout(closeReportModal, 2500); }
-      else throw new Error(r?.error||'Erreur');
-    } catch(e) { reportMsg.style.color='#f87171'; reportMsg.textContent=e.message; }
-    finally { reportIssueSend.disabled=false; reportIssueSend.textContent='Envoyer'; }
-  });
-
-  pseudoBtn.addEventListener('click', async () => {
-    const p = pseudoInput.value.trim();
-    if (!p) { pseudoError.textContent='Veuillez entrer un pseudo'; return; }
-    const acc = { uid:`local_${Date.now()}`, displayName:p, isLocal:true };
-    currentUser=acc; storeAccount(acc);
-    chrome.storage.local.set({ currentUser:acc }, showMainScreen);
-  });
-  pseudoInput.addEventListener('keypress', e => { if(e.key==='Enter') pseudoBtn.click(); });
-
-  loginBtn.addEventListener('click', async () => {
-    loginError.textContent='';
-    const email=loginEmail.value.trim(), pass=loginPassword.value.trim();
-    if (!email||!pass) { loginError.textContent='Email et mot de passe requis'; return; }
-    loginBtn.disabled=true; loginBtn.textContent='Connexion...';
-    try {
-      const r = await send({ type:'firebase-login', email, password:pass });
-      if (!r?.success) throw new Error(r?.error||'Erreur');
-      currentUser=r.user; storeAccount(r.user);
-      chrome.storage.local.set({ currentUser:r.user }, showMainScreen);
-    } catch(e) { loginError.textContent=e.message; }
-    finally { loginBtn.disabled=false; loginBtn.textContent='Se connecter'; }
-  });
-
-  registerBtn.addEventListener('click', async () => {
-    registerError.textContent='';
-    const email=registerEmail.value.trim(), pass=registerPassword.value.trim(), name=registerDisplayName.value.trim();
-    if (!email||!pass) { registerError.textContent='Email et mot de passe requis'; return; }
-    registerBtn.disabled=true; registerBtn.textContent="Inscription...";
-    try {
-      const r = await send({ type:'firebase-register', email, password:pass, displayName:name });
-      if (!r?.success) throw new Error(r?.error||'Erreur');
-      currentUser=r.user; storeAccount(r.user);
-      chrome.storage.local.set({ currentUser:r.user }, showMainScreen);
-    } catch(e) { registerError.textContent=e.message; }
-    finally { registerBtn.disabled=false; registerBtn.textContent="S'inscrire"; }
-  });
-
-  registerToggleBtn.addEventListener('click', () => { loginForm.style.display=forgotForm.style.display='none'; registerForm.style.display='flex'; });
-  loginToggleBtn.addEventListener('click',   () => { registerForm.style.display=forgotForm.style.display='none'; loginForm.style.display='flex'; });
-
-  forgotPasswordBtn.addEventListener('click', () => {
-    loginForm.style.display=registerForm.style.display='none'; forgotForm.style.display='flex';
-    forgotEmail.value=loginEmail.value; forgotMsg.textContent=''; forgotMsg.style.color='#10b981';
-  });
-  forgotBackBtn.addEventListener('click', () => { forgotForm.style.display='none'; loginForm.style.display='flex'; });
-  forgotSendBtn.addEventListener('click', async () => {
-    const email=forgotEmail.value.trim();
-    if (!email) { forgotMsg.style.color='#f87171'; forgotMsg.textContent='Email requis'; return; }
-    forgotSendBtn.disabled=true; forgotSendBtn.textContent='Envoi...';
-    try {
-      const r = await send({ type:'firebase-reset-password', email });
-      if (r?.success) forgotMsg.textContent='✓ Email envoyé !';
-      else throw new Error(r?.error||'Erreur');
-    } catch(e) { forgotMsg.style.color='#f87171'; forgotMsg.textContent=e.message; }
-    finally { forgotSendBtn.disabled=false; forgotSendBtn.textContent='Envoyer'; }
-  });
-
-  searchEl.addEventListener('input',  async () => render(await fetchItems()));
-  sortEl.addEventListener('change',   async () => render(await fetchItems()));
-  siteBtn.addEventListener('click',   () => chrome.tabs.create({ url:'https://track-my-anime.blogspot.com' }));
-
-  // Animés distincts = animés (toutes saisons/films confondus) ; épisodes = somme des épisodes max par saison
-  const updateProfileStats = items => {
-    const distinct = new Set(items.map(it => baseTitleOf(it).toLowerCase()));
-    statAnimes.textContent   = distinct.size;
-    statEpisodes.textContent = items.reduce((s,it) => s + (it.isFilm ? 0 : getMaxEp(it.episodes)), 0);
+  const reportResult = (ok, text) => {
+    const m = $('reportMsg');
+    m.className = ok ? 'msg' : 'msg error';
+    m.textContent = text;
+    if (ok) setTimeout(closeReport, 2200);
   };
 
-  const showProfileModal = async () => {
-    profileModal.style.display = 'flex';
+  $('reportCloseBtn').addEventListener('click', closeReport);
+  reportModal.addEventListener('click', e => { if (e.target === reportModal) closeReport(); });
+
+  $('reportBtnImage').addEventListener('click', async e => {
+    if (!reportingItem) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const r = await send({ type: 'report-image', title: reportTitleOf(reportingItem), season: reportSeasonOf(reportingItem), currentImage: reportingItem.image || '' });
+    btn.disabled = false;
+    reportResult(!!r?.success, r?.success ? "Signalement envoyé, l'image sera vérifiée." : (r?.error || "Le signalement n'a pas pu être envoyé"));
+  });
+
+  $('reportBtnIssue').addEventListener('click', () => {
+    const f = $('reportIssueForm');
+    f.hidden = !f.hidden;
+    if (!f.hidden) $('reportIssueDetails').focus();
+  });
+
+  $('reportIssueSend').addEventListener('click', async e => {
+    if (!reportingItem) return;
+    const details = $('reportIssueDetails').value.trim();
+    if (!details) return reportResult(false, 'Décris le problème avant d\'envoyer.');
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const r = await send({ type: 'report-issue', title: reportTitleOf(reportingItem), season: reportSeasonOf(reportingItem), details });
+    btn.disabled = false;
+    reportResult(!!r?.success, r?.success ? 'Signalement envoyé, merci.' : (r?.error || "Le signalement n'a pas pu être envoyé"));
+  });
+
+  const submitAuth = async (btn, errEl, label, run) => {
+    errEl.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Un instant…';
+    try {
+      const r = await run();
+      if (!r?.success) throw new Error(r?.error || 'Une erreur est survenue');
+      currentUser = r.user;
+      await storeAccount(r.user);
+      await setLocal({ currentUser: r.user });
+      showMainScreen();
+    } catch (e) { errEl.textContent = e.message; }
+    finally { btn.disabled = false; btn.textContent = label; }
+  };
+
+  $('pseudoBtn').addEventListener('click', async () => {
+    const p = $('pseudoInput').value.trim();
+    if (!p) { $('pseudoError').textContent = 'Choisis un pseudo pour continuer.'; return; }
+    const acc = { uid: `local_${Date.now()}`, displayName: p, isLocal: true };
+    currentUser = acc;
+    await storeAccount(acc);
+    await setLocal({ currentUser: acc });
+    showMainScreen();
+  });
+  $('pseudoInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('pseudoBtn').click(); });
+
+  forms.login.addEventListener('submit', e => {
+    e.preventDefault();
+    const email = $('loginEmail').value.trim(), password = $('loginPassword').value.trim();
+    if (!email || !password) { $('loginError').textContent = 'Renseigne ton email et ton mot de passe.'; return; }
+    submitAuth($('loginBtn'), $('loginError'), 'Se connecter', () => send({ type: 'firebase-login', email, password }));
+  });
+
+  forms.register.addEventListener('submit', e => {
+    e.preventDefault();
+    const email = $('registerEmail').value.trim(), password = $('registerPassword').value.trim(), displayName = $('registerDisplayName').value.trim();
+    if (!email || !password) { $('registerError').textContent = 'Renseigne ton email et un mot de passe.'; return; }
+    submitAuth($('registerBtn'), $('registerError'), 'Créer le compte', () => send({ type: 'firebase-register', email, password, displayName }));
+  });
+
+  forms.forgot.addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = $('forgotEmail').value.trim(), msg = $('forgotMsg'), btn = $('forgotSendBtn');
+    if (!email) { msg.className = 'msg error'; msg.textContent = 'Renseigne ton email.'; return; }
+    btn.disabled = true;
+    const r = await send({ type: 'firebase-reset-password', email });
+    btn.disabled = false;
+    msg.className = r?.success ? 'msg' : 'msg error';
+    msg.textContent = r?.success ? 'Lien envoyé, vérifie ta boîte mail.' : (r?.error || "Le lien n'a pas pu être envoyé");
+  });
+
+  $('registerToggleBtn').addEventListener('click', () => showForm('register'));
+  $('loginToggleBtn').addEventListener('click', () => showForm('login'));
+  $('forgotPasswordBtn').addEventListener('click', () => { $('forgotEmail').value = $('loginEmail').value; $('forgotMsg').textContent = ''; showForm('forgot'); });
+  $('forgotBackBtn').addEventListener('click', () => showForm('login'));
+
+  searchEl.addEventListener('input', rerender);
+  sortEl.addEventListener('change', rerender);
+  $('siteBtn').addEventListener('click', () => chrome.tabs.create({ url: Config.SITE_URL }));
+
+  filtersEl.addEventListener('click', e => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    filter = btn.dataset.filter;
+    for (const b of filtersEl.querySelectorAll('.seg-btn')) {
+      const on = b === btn;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    rerender();
+  });
+
+  const fillProfile = items => {
+    const st = statsOf(items);
+    $('statAnimes').textContent = st.animes;
+    $('statEpisodes').textContent = st.episodes;
+  };
+
+  const showProfile = async () => {
+    profileModal.hidden = false;
+    $('profileCloseBtn').focus();
     if (currentUser) {
-      profileName.textContent  = currentUser.displayName || 'Utilisateur';
-      profileEmail.textContent = currentUser.email || (currentUser.isLocal ? 'Compte local' : '');
-      profileImgLarge.src      = makeAvatar(currentUser.displayName, 80);
-      updateProfileStats(await fetchItems());
+      $('profileName').textContent = currentUser.displayName || 'Utilisateur';
+      $('profileEmail').textContent = currentUser.email || (currentUser.isLocal ? 'Profil local' : '');
+      $('profileImgLarge').src = makeAvatar(currentUser.displayName, 64);
+      const premium = profile?.plan === 'premium';
+      const badge = $('planBadge');
+      badge.hidden = !!currentUser.isLocal;
+      badge.textContent = premium ? 'Premium' : 'Gratuit';
+      badge.classList.toggle('premium', premium);
+      $('memberSince').textContent = profile?.createdAt ? `Membre depuis ${new Date(profile.createdAt).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : '';
+      fillProfile(await fetchItems());
     }
     const others = allAccounts.filter(a => a.uid !== currentUser?.uid);
-    if (others.length) renderAuthList(profileAccountsList, others, acc => { switchAccount(acc); hideProfileModal(); });
-    else profileAccountsList.innerHTML = '';
-    chrome.storage.local.get(['urlRedirectEnabled'], r => { settingUrlRedirect.checked = r.urlRedirectEnabled !== false; });
+    renderAccounts($('profileAccountsList'), others, acc => { closeProfile(); switchAccount(acc); });
+    const s = await getLocal(['urlRedirectEnabled', 'resumeNoticeEnabled']);
+    $('settingUrlRedirect').checked = s.urlRedirectEnabled !== false;
+    $('settingResumeNotice').checked = s.resumeNoticeEnabled !== false;
   };
-  const hideProfileModal = () => { profileModal.style.display = 'none'; };
+  const closeProfile = () => { profileModal.hidden = true; };
 
-  profileCircle.addEventListener('click',    showProfileModal);
-  profileCloseBtn.addEventListener('click',  hideProfileModal);
-  profileModal.addEventListener('click', e => { if(e.target===profileModal) hideProfileModal(); });
-  profileDisconnectBtn.addEventListener('click', doLogout);
-  profileAddAccountBtn.addEventListener('click', () => { storeAccount(currentUser); hideProfileModal(); Config.isConnected() ? showLoginScreen() : showPseudoScreen(); });
-  profileSettingsBtn.addEventListener('click', () => {
-    const v = settingsPanel.style.display !== 'none'; settingsPanel.style.display = v ? 'none' : 'block';
-    profileSettingsBtn.style.color = v ? '' : '#06b6d4';
+  $('profileCircle').addEventListener('click', showProfile);
+  $('profileCloseBtn').addEventListener('click', closeProfile);
+  profileModal.addEventListener('click', e => { if (e.target === profileModal) closeProfile(); });
+  $('profileDisconnectBtn').addEventListener('click', doLogout);
+  $('profileAddAccountBtn').addEventListener('click', () => { closeProfile(); Config.isConnected() ? showLoginScreen() : showPseudoScreen(); });
+  $('settingUrlRedirect').addEventListener('change', e => setLocal({ urlRedirectEnabled: e.target.checked }));
+  $('settingResumeNotice').addEventListener('change', e => setLocal({ resumeNoticeEnabled: e.target.checked }));
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!reportModal.hidden) closeReport(); else if (!profileModal.hidden) closeProfile();
   });
-  settingUrlRedirect.addEventListener('change', () => chrome.storage.local.set({ urlRedirectEnabled: settingUrlRedirect.checked }));
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAuth);
-  else initAuth();
+  initAuth();
 })();
